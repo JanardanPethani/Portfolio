@@ -127,22 +127,13 @@ export function getAnalyticsDataClient(): BetaAnalyticsDataClient {
         </DetailSection>
         <CodeSection
           language="typescript"
-          code={`import { NextResponse } from "next/server";
+          code={`import { unstable_cache } from "next/cache";
+import { NextResponse } from "next/server";
 import { getAnalyticsDataClient } from "@/lib/google/client";
 
 // Cache the upstream call so the public endpoint can't be used to burn quota.
-export const revalidate = 3600;
-
-export async function GET() {
-  try {
-    const propertyId = process.env.GOOGLE_ANALYTICS_PROPERTY_ID;
-    if (!propertyId) {
-      return NextResponse.json(
-        { error: "Google Analytics Property ID is not configured" },
-        { status: 500 }
-      );
-    }
-
+const getVisitorCount = unstable_cache(
+  async (propertyId: string): Promise<number> => {
     const [response] = await getAnalyticsDataClient().runReport({
       property: \`properties/\${propertyId}\`,
       dateRanges: [
@@ -154,8 +145,23 @@ export async function GET() {
       metrics: [{ name: "totalUsers" }],
     });
 
-    const metrics = response.rows?.[0]?.metricValues || [];
-    const visitorCount = Number(metrics[0]?.value) || 0;
+    return Number(response.rows?.[0]?.metricValues?.[0]?.value) || 0;
+  },
+  ["analytics-visitor-count"],
+  { revalidate: 3600 }
+);
+
+export async function GET() {
+  try {
+    const propertyId = process.env.GOOGLE_ANALYTICS_PROPERTY_ID;
+    if (!propertyId) {
+      return NextResponse.json(
+        { error: "Google Analytics Property ID is not configured" },
+        { status: 500 }
+      );
+    }
+
+    const visitorCount = await getVisitorCount(propertyId);
 
     return NextResponse.json({ visitorCount });
   } catch (error) {

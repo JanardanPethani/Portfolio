@@ -1,14 +1,18 @@
+const scriptEval =
+  process.env.NODE_ENV === "development"
+    ? "'unsafe-eval'"
+    : "'wasm-unsafe-eval'";
+
 /**
  * Content Security Policy.
  *
- * `unsafe-inline` / `unsafe-eval` are required for Next.js' inline bootstrap
- * scripts, the styled-jsx/Tailwind runtime and the WebGL (three.js) shaders.
- * The policy still meaningfully constrains where scripts, frames and form
- * submissions may come from.
+ * `unsafe-inline` is required for Next.js' inline bootstrap scripts, and
+ * `wasm-unsafe-eval` for the Rive WASM runtime. Plain `unsafe-eval` is only
+ * needed by the development server, so production does not allow it.
  */
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com",
+  `script-src 'self' 'unsafe-inline' ${scriptEval} https://www.googletagmanager.com`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' blob: data: https:",
   "font-src 'self' data: https://fonts.gstatic.com",

@@ -1,20 +1,12 @@
+import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 import { getAnalyticsDataClient } from "@/lib/google/client";
 
-// Cache the upstream Google Analytics call so this public endpoint cannot be
-// used to exhaust the API quota by hammering it.
-export const revalidate = 3600;
-
-export async function GET() {
-  try {
-    const propertyId = process.env.GOOGLE_ANALYTICS_PROPERTY_ID;
-    if (!propertyId) {
-      return NextResponse.json(
-        { error: "Google Analytics Property ID is not configured" },
-        { status: 500 }
-      );
-    }
-
+// GET route handlers are not cached by default, so cache the upstream call
+// itself: this public endpoint must not be usable to exhaust the Google
+// Analytics quota. Failures throw, so they are never cached.
+const getVisitorCount = unstable_cache(
+  async (propertyId: string): Promise<number> => {
     const [response] = await getAnalyticsDataClient().runReport({
       property: `properties/${encodeURIComponent(propertyId)}`,
       dateRanges: [
@@ -26,8 +18,23 @@ export async function GET() {
       metrics: [{ name: "newUsers" }],
     });
 
-    const metrics = response.rows?.[0]?.metricValues || [];
-    const visitorCount = Number(metrics[0]?.value) || 0;
+    return Number(response.rows?.[0]?.metricValues?.[0]?.value) || 0;
+  },
+  ["analytics-visitor-count"],
+  { revalidate: 3600 }
+);
+
+export async function GET() {
+  try {
+    const propertyId = process.env.GOOGLE_ANALYTICS_PROPERTY_ID;
+    if (!propertyId) {
+      return NextResponse.json(
+        { error: "Google Analytics Property ID is not configured" },
+        { status: 500 }
+      );
+    }
+
+    const visitorCount = await getVisitorCount(propertyId);
 
     return NextResponse.json(
       { visitorCount },
