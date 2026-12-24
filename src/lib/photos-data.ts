@@ -7,6 +7,7 @@ export interface Photo {
   width: number;
   height: number;
   color: string;
+  blur: string;
   link: string;
 }
 
@@ -15,7 +16,8 @@ export const photoSrc = (photo: Photo) => `/images/photos/${photo.id}.webp`;
 export const photoFullSrc = (photo: Photo) =>
   `/images/photos/${photo.id}-full.webp`;
 
-// Newest first. `posted` is the Instagram post date, `color` the photo's average colour.
+// Newest first. `posted` is the Instagram post date, `color` the average colour and
+// `blur` a tiny inline preview shown until the real photo arrives.
 export const photos: Photo[] = [
   {
     id: "mount-abu-hills",
@@ -25,6 +27,7 @@ export const photos: Photo[] = [
     width: 1153,
     height: 1440,
     color: "#5d687a",
+    blur: "data:image/webp;base64,UklGRngAAABXRUJQVlA4IGwAAACwBACdASoUABkAPt1go0yopiMiMBgMARAbiUAXYAId+ukNqEkGuH3YwxlSeAWwAP3eFNZGJb3VxZNKDwd0UyePz4hQv2spK11BUpoib+vS79MoOgULYvnnuWLM6ZlBN5hyosz2lOYhpusmAAA=",
     link: "https://www.instagram.com/p/DW1Qqowky7f/",
   },
   {
@@ -34,6 +37,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1800,
     color: "#bdbcac",
+    blur: "data:image/webp;base64,UklGRnIAAABXRUJQVlA4IGYAAAAwBACdASoUABkAPt1YqEyopSQiMBgMARAbiUAQPCLT5iPF6WVjyQl55RgA/voQ2FexObA5htge+HOQvvLnWpXdPzzQ5oNS6MgKZ/WrWLmN/JuTAW87GFe6mKnKqjhfMk1n3aLKAAA=",
     link: "https://www.instagram.com/p/DNqKNxxMz3B/",
   },
   {
@@ -44,6 +48,7 @@ export const photos: Photo[] = [
     width: 864,
     height: 1080,
     color: "#687e90",
+    blur: "data:image/webp;base64,UklGRooAAABXRUJQVlA4IH4AAADQBACdASoUABkAPt1gp06opSMiMBgIARAbiWQArDMhhSH937t7K3+oYzZ3xJRAcAD9yT0MHDOohuZjgP92EIk8B/Ekf7HS5tcJ6oBbYzsogweMKU7ne3+WlM7XYLpTHABGsXaSk6ddIpBr5HXYWSHu80TtB3jTdT84e324AAA=",
     link: "https://www.instagram.com/p/DINXmOAIfST/",
   },
   {
@@ -54,6 +59,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1800,
     color: "#46444a",
+    blur: "data:image/webp;base64,UklGRqwAAABXRUJQVlA4IKAAAAAQBQCdASoUABkAPt1eqU6opSOiMBgIARAbiUAYMgIiP8iYXZaYCloZJPpUNZqRG3kAAP7kYSpXZh0zXXktIOskn6r33WK05kP8j9l26bdHjf+p3rKCPM6h28h1YXF1cAC6nB72KeU2ANoCM/n5K0ZfVxanNkM82XKKn02I7yJUFSxbGPV8PwJVRj7tUDxP2Z9GjwfuBp89ZdNutMsAMwQA",
     link: "https://www.instagram.com/p/C2sPfpqvD59/",
   },
   {
@@ -64,6 +70,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1800,
     color: "#969a98",
+    blur: "data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAAAQBQCdASoUABkAPt1epEyopSMiMBgMARAbiWcAyRAPNrEdIxXpl6qWJoBK1ysCbODAAP7tjTr8Z3T0HqqkONsbVTOODs4sm515Nt+MlWbbkuoPH8rHlDlAXvKPmY8joj/2sZQVarAG4sVmdEvtiHUoAAA=",
     link: "https://www.instagram.com/p/C2FcjJjvgGA/",
   },
   {
@@ -74,6 +81,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1799,
     color: "#906b5a",
+    blur: "data:image/webp;base64,UklGRoQAAABXRUJQVlA4IHgAAACwBACdASoUABkAPt1YpE0opKMiMBgMARAbiUATplBafoCWISyIQ6ycTiATx9AAAPxxuEZ5z2gbyKPuRBM1jcB0NBdb1lE9+Ww3E2fG7fHnd/5B5HPkOiWV5FaMUI0GNBqLHF9JV+54IjJ+BrS/p+xK3mrPSAUAAAA=",
     link: "https://www.instagram.com/p/C1pKYhMP07O/",
   },
   {
@@ -84,6 +92,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1818,
     color: "#627980",
+    blur: "data:image/webp;base64,UklGRqIAAABXRUJQVlA4IJYAAABQBQCdASoUABkAPt1eqU6opKOiMBgIARAbiUATpl0QpD9kA5ZZWZKIMJujovwFMFs5IkAA/stPXphKNBegXiVTVcCwWI/QvDiHUY0hw9IaKx0gj0yNn/7fxTscdfxmCsF7Qu8MC1NP0g0afTsLCBjZ/9eKEJGXqFzoDf5CsxjwgQMBwxqQXnOVPG3CEQ6pAu0XKehnQAA=",
     link: "https://www.instagram.com/p/CoDAmmwMX8C/",
   },
   {
@@ -94,6 +103,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1800,
     color: "#908881",
+    blur: "data:image/webp;base64,UklGRp4AAABXRUJQVlA4IJIAAAAQBQCdASoUABkAPt1YqEyopKQiMBgMARAbiUAVgAEGywAEoYfw/BDv4rUs+bS7brgAAP7ndyWtdCA3h/574bogJktIRZechaNyV7xwWB+tu7xbzIQcxOMmE8svvK2DKsl/IBwV6SoLkDL+OLycrbNJffcWQbvAOEKIldQtubKwth6U36T957nU9n104N+TAAOwAA==",
     link: "https://www.instagram.com/p/ClnHf_nKK-h/",
   },
   {
@@ -104,6 +114,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1080,
     color: "#888888",
+    blur: "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAABwAwCdASoUAA8APt1gp00opaOiMAgBEBuJaQAAW80y1CnshgAA/up25G9xGzPAoeYIEu8AUZ2lrihgkAcHVF4AAAA=",
     link: "https://www.instagram.com/p/Clajqd3sLil/",
   },
   {
@@ -114,6 +125,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1800,
     color: "#524f49",
+    blur: "data:image/webp;base64,UklGRooAAABXRUJQVlA4IH4AAACwBACdASoUABkAPt1aqU6opKOiMBgIARAbiWUAzjgQ2EzeSFq57S2Wv+jwMF+AAP4B9Jy+cbB3TTKIZ9hpCY9V07H1C3aqMBPX82WAO1R8yk2HGIxbOlXMOMFUC3T3TFw+KSY8N6m/onM8nSJwqc/0T9e64EGzFhqRfoAAAAA=",
     link: "https://www.instagram.com/p/ClOdISNMfNA/",
   },
   {
@@ -124,6 +136,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1800,
     color: "#383733",
+    blur: "data:image/webp;base64,UklGRnoAAABXRUJQVlA4IG4AAADQBACdASoUABkAPt1gpk6opaMiKA1REBuJZwDOdA930l/UYYeAt0s/mlb3PDvYAAD+7pu8TCPKPDEmwkVa0n7spk92LnfnLvo9f/+hoW57JNnS+BARl90q3VkMSuBqwHl6VTmRQxZ0RIhNEeVgAA==",
     link: "https://www.instagram.com/p/CkyC6TAsDfI/",
   },
   {
@@ -134,6 +147,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1800,
     color: "#575037",
+    blur: "data:image/webp;base64,UklGRq4AAABXRUJQVlA4IKIAAAAwBQCdASoUABkAPt1mq1EopSOiqAgBEBuJQBajZJdAApa8iuavipdHj95W/w3ru2PsAAD+z0IqBh6bONu3Ae8Q5d3T6dzIqSa1frtSBiQQQr2ieZIP22wRBpXMQ8Vxnhz11WdPYWYT+87N41JQW7gOGIQO1GRaEgRYj3713EN4BbA1M3JJxuZIlNb4uKq3ch9LnB/5aPuVMA3lkr5qjLF1gAA=",
     link: "https://www.instagram.com/p/CkuXPh4qgHJ/",
   },
   {
@@ -144,6 +158,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1440,
     color: "#928e96",
+    blur: "data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAACwBACdASoUABQAPt1mqlEopSOiqAgBEBuJZQCsAA6tRK4QIhGXGhbSaa97XMiIAM2QgyeujRIAh3pCMa4zJ3JjF2bVmShSqFGX0f4YoWEeC3gd29rU06w2/feWLiae13vlwAxpDSDgNn1WpP6o9Pg5DEf0yMvF2HboAAAA",
     link: "https://www.instagram.com/p/Chr4DwysEMM/",
   },
   {
@@ -154,6 +169,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1440,
     color: "#556b73",
+    blur: "data:image/webp;base64,UklGRnAAAABXRUJQVlA4IGQAAABQBACdASoUABQAPt1ip04opaMiMBgIARAbiWUAs4APN2jXhnHAQ3fZOpOMAM2Q/38PryjgVqg+7kqJJbJoJr9QeoyoMkdKlVky14xCIlxR8r1b6yDFUUILOyEVlNEWgVcYAAAA",
     link: "https://www.instagram.com/p/ChpVXSJqtEQ/",
   },
   {
@@ -164,6 +180,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1801,
     color: "#758068",
+    blur: "data:image/webp;base64,UklGRtIAAABXRUJQVlA4IMYAAABQBQCdASoUABkAPt1mqlEopSOiqAgBEBuJYwDDO3rN0AJGDTzkAAWNv/eJwHWsX3+/4AAA/u/Vw6tVC2WzwhsGN4Nisx5Vf5v2eTbs4QHjejw3uSnzBoB4Laxqvkr57KFURLn7SfgV5cYYfAEAFfku+PY28psWiiEqxW5TuKBwJxvTqeL+bX+k8W93aNU9ww840Go/ltnO7kxhpWhf5kEdekIY5QRf8emtAswPykWffxa1k/1yyLgO6UiIj1AFKFjuEBgAAAA=",
     link: "https://www.instagram.com/p/ChWVUw-MF8A/",
   },
   {
@@ -174,6 +191,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1440,
     color: "#aeb2ad",
+    blur: "data:image/webp;base64,UklGRoYAAABXRUJQVlA4IHoAAADwBACdASoUABQAPtlaoUyoJSMiMAwBABsJZQC90CHfeH3DVUpCqOm+SJLP5i22PAAA/u1Ee7Eybvph7/G2ojELWs6wkGvjhxh3R59aHjW1hQDyBFOQZd7wW6ufCAqYRtta7YsnmBdUzoNiEeHNdg2jpQCw2GJP1oAAAA==",
     link: "https://www.instagram.com/p/CShVJuwqq7V/",
   },
   {
@@ -184,6 +202,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1079,
     color: "#5a6e79",
+    blur: "data:image/webp;base64,UklGRn4AAABXRUJQVlA4IHIAAAAwBACdASoUAA8APt1cpkyopSOiMAgBEBuJQBOl4B2f4CSkUUD1W9MQMKAA/tld12mOfxFL4dcGS6uPBjHVsmmVYXxHbP4PdGpm5y9LWdzvdWB+Q/jq/nHrzaCVdzEEnFpi3KMrt5fr0F7/IHalLVfBAAA=",
     link: "https://www.instagram.com/p/B9N7WImBli4/",
   },
   {
@@ -194,6 +213,7 @@ export const photos: Photo[] = [
     width: 1440,
     height: 1801,
     color: "#462b2d",
+    blur: "data:image/webp;base64,UklGRoAAAABXRUJQVlA4IHQAAADwAwCdASoUABkAPt1aqE6opKOiMBgIARAbiWIAyywOy3Uh+XSo4XlAAP6iW6hKJgOrZdNlMJCGjyLQGB+Pi0bqOIg0fVD2Xc2BkGOf7yKnny80ZRtD74vqOIR+y/Ej35M9Vy6emFRFcCH5vCfQ1Uj1QsAAAA==",
     link: "https://www.instagram.com/p/B7wEAtCBxRu/",
   },
 ];

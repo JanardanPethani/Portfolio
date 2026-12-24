@@ -3,7 +3,6 @@ import {
   AdditiveBlending,
   BackSide,
   CircleGeometry,
-  Color,
   CylinderGeometry,
   Mesh,
   PerspectiveCamera,
@@ -148,12 +147,12 @@ export function createPhotoWall(
   // One uniform set per photo, shared by its copies, so each texture is loaded and faded in once.
   const loader = new TextureLoader();
   const blank = new Texture();
-  const media = photos.map((photo) => ({
+  const media = photos.map(() => ({
+    uBlur: { value: blank },
     uMap: { value: blank },
     uMapFull: { value: blank },
     uReady: { value: 0 },
     uFull: { value: 0 },
-    uColor: { value: new Color(photo.color) },
     loaded: false,
     fullState: "idle" as "idle" | "loading" | "ready",
   }));
@@ -164,20 +163,19 @@ export function createPhotoWall(
     return texture;
   };
   let disposed = false;
-  let settled = 0;
-  photos.forEach((photo, i) =>
-    loader.load(
-      photoSrc(photo),
-      (texture) => {
-        if (disposed) return texture.dispose();
-        media[i].uMap.value = prepare(texture);
-        media[i].loaded = true;
-        settled++;
-      },
-      undefined,
-      () => settled++
-    )
-  );
+  let previews = 0;
+  photos.forEach((photo, i) => {
+    loader.load(photo.blur, (texture) => {
+      if (disposed) return texture.dispose();
+      media[i].uBlur.value = prepare(texture);
+      previews++;
+    });
+    loader.load(photoSrc(photo), (texture) => {
+      if (disposed) return texture.dispose();
+      media[i].uMap.value = prepare(texture);
+      media[i].loaded = true;
+    });
+  });
   const loadFull = (index: number) => {
     const item = media[index];
     if (item.fullState !== "idle") return;
@@ -208,7 +206,7 @@ export function createPhotoWall(
   const glowGeometry = new PlaneGeometry(1, 1, 16, 1);
   const layout = buildTiles(photos, options.rows);
   const tiles: TileView[] = layout.map((tile) => {
-    const { uMap, uMapFull, uReady, uFull, uColor } = media[tile.photo];
+    const { uBlur, uMap, uMapFull, uReady, uFull } = media[tile.photo];
     const own = {
       uAngle: { value: tile.angle },
       uY: { value: tile.y },
@@ -224,11 +222,11 @@ export function createPhotoWall(
         uniforms: {
           ...shared,
           ...own,
+          uBlur,
           uMap,
           uMapFull,
           uReady,
           uFull,
-          uColor,
           uDim: { value: 1 },
           uLift: { value: 0 },
           uCorners: { value: new Vector4() },
@@ -245,7 +243,7 @@ export function createPhotoWall(
         transparent: true,
         depthWrite: false,
         blending: AdditiveBlending,
-        uniforms: { ...shared, ...own, uMap, uReady, uDim: { value: 1 } },
+        uniforms: { ...shared, ...own, uBlur, uDim: { value: 1 } },
       })
     );
     mesh.frustumCulled = glow.frustumCulled = false;
@@ -506,8 +504,8 @@ export function createPhotoWall(
     time += dt;
     if (time > 3 && ms < 200) watchSpeed(ms);
 
-    // Start the entrance once most photos are in, or after a short wait on slow networks.
-    if (settled >= photos.length * 0.7 || now - started > 2500) intro = Math.min(1, intro + dt / 2);
+    // Start the entrance as soon as the inline previews are decoded.
+    if (previews === photos.length || now - started > 1500) intro = Math.min(1, intro + dt / 2);
     const before = rotation;
     const follow = drag.active && drag.far ? 22 : intro < 1 ? 2.2 : 5;
     if (intro > 0) rotation = damp(rotation, targetRotation, follow, dt);
@@ -573,6 +571,7 @@ export function createPhotoWall(
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("webglcontextlost", onLost);
       media.forEach((item) => {
+        item.uBlur.value.dispose();
         item.uMap.value.dispose();
         item.uMapFull.value.dispose();
       });

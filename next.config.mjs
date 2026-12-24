@@ -55,6 +55,11 @@ const nextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      {
+        // Photo wall images rarely change, so let browsers keep them for a week.
+        source: "/images/photos/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=604800" }],
+      },
     ];
   },
 };

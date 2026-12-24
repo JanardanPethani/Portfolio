@@ -42,12 +42,11 @@ export const photoVertex = /* glsl */ `
   }
 `;
 
-// Draws the photo with soft rounded corners, a colour split at speed, and a late full-size swap.
+// Draws the photo with rounded corners and a colour split at speed, sharpening as larger copies load.
 export const photoFragment = /* glsl */ `
-  uniform sampler2D uMap, uMapFull;
+  uniform sampler2D uBlur, uMap, uMapFull;
   uniform float uReady, uFull, uDim, uVelocity, uIntro;
   uniform vec2 uSize;
-  uniform vec3 uColor;
   varying vec2 vUv;
   varying float vOpen;
 
@@ -60,9 +59,9 @@ export const photoFragment = /* glsl */ `
   void main() {
     vec2 split = vec2(uVelocity * 0.014 * (1.0 - vOpen), 0.0);
     vec3 small = vec3(texture2D(uMap, vUv + split).r, texture2D(uMap, vUv).g, texture2D(uMap, vUv - split).b);
-    vec3 photo = mix(small, texture2D(uMapFull, vUv).rgb, uFull);
-    vec3 color = mix(uColor * 0.25, photo, uReady) * uDim;
-    gl_FragColor = vec4(color, edge(vUv) * uIntro);
+    vec3 photo = mix(texture2D(uBlur, vUv).rgb, small, uReady);
+    photo = mix(photo, texture2D(uMapFull, vUv).rgb, uFull);
+    gl_FragColor = vec4(photo * uDim, edge(vUv) * uIntro);
     #include <colorspace_fragment>
   }
 `;
@@ -81,10 +80,10 @@ export const glowVertex = /* glsl */ `
   }
 `;
 
-// Samples a very blurred copy of the photo so the glow carries the photo's own colours.
+// Samples the tiny preview so the glow carries the photo's own colours.
 export const glowFragment = /* glsl */ `
-  uniform sampler2D uMap;
-  uniform float uReady, uDim, uIntro, uMargin, uStrength;
+  uniform sampler2D uBlur;
+  uniform float uDim, uIntro, uMargin, uStrength;
   uniform vec2 uSize;
   varying vec2 vPos;
 
@@ -93,12 +92,12 @@ export const glowFragment = /* glsl */ `
     vec3 light = vec3(0.0);
     for (int i = 0; i < 4; i++) {
       vec2 o = vec2(i < 2 ? -0.1 : 0.1, (i == 0 || i == 2) ? -0.1 : 0.1);
-      light += textureLod(uMap, uv + o, 6.0).rgb * 0.25;
+      light += textureLod(uBlur, uv + o, 3.0).rgb * 0.25;
     }
     vec2 q = max(abs(vPos) - uSize * 0.5, 0.0);
     float d = length(q) / uMargin;
     float fall = pow(max(1.0 - d, 0.0), 2.2);
-    gl_FragColor = vec4(light * fall * uStrength * uReady * uDim * uIntro, 1.0);
+    gl_FragColor = vec4(light * fall * uStrength * uDim * uIntro, 1.0);
     #include <colorspace_fragment>
   }
 `;
