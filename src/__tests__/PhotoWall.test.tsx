@@ -1,7 +1,7 @@
 // Tests for the photo page: grid fallback, wall mode, photo details and keyboard control.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { photos } from "@/lib/photos-data";
+import { photoNote, photos } from "@/lib/photos-data";
 import { setupMatchMedia } from "./helpers/test-utils";
 
 // Stand-in for the Three.js scene, which needs a real GPU.
@@ -40,6 +40,11 @@ describe("photo page", () => {
     });
     expect(screen.queryByTestId("photo-wall-canvas")).toBeNull();
     expect(createPhotoWall).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("says why the photos were taken, with WebGL %s", async (webgl) => {
+    await renderPage(webgl);
+    expect(screen.getByText(photoNote.join(" "))).toBeTruthy();
   });
 
   it("opens, steps through and closes photos, returning focus", async () => {

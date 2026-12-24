@@ -1,6 +1,10 @@
-// GLSL for the photo wall: photos, their light on the wall, the wall, the wet floor and film grain.
+// GLSL for the photo wall: photos, clips, lights and posts, and the sky, shore and lake around them.
 
-// Shared value noise used by the wall and the floor.
+// Rings that can spread on the water at once, and the colour of the lake below its surface.
+export const RINGS = 6;
+export const WATER = ["0.021", "0.052", "0.047"];
+
+// Shared value noise used by the clouds and the water.
 const noise = /* glsl */ `
   float hash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -13,15 +17,12 @@ const noise = /* glsl */ `
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
                mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
   }
-  float fbm(vec2 p) {
-    float s = 0.0, a = 0.5;
-    for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
-    return s;
-  }
+  // One step of dither, which hides banding in the smooth sky.
+  float dither(vec2 p) { return (hash(p) - 0.5) / 255.0; }
 `;
 
 // Turns an angle on the wall into the nearest copy in front of the viewer, for a wall that is
-// longer than one trip around the room.
+// longer than one trip around the lake.
 const wrap = /* glsl */ `
   uniform float uRotation, uLoop;
   float facing(float angle) {
@@ -59,11 +60,11 @@ export const photoVertex = /* glsl */ `
   }
 `;
 
-// Draws the photo inside a white paper edge that slides away as it opens, with a colour split at
-// speed, sharpening as larger copies load.
+// Draws the photo inside a white paper edge that slides away as it opens, sharpening as larger copies
+// load. A photo that steps back fades into the mist.
 export const photoFragment = /* glsl */ `
   uniform sampler2D uBlur, uMap, uMapFull;
-  uniform float uReady, uFull, uDim, uVelocity, uIntro, uBorder;
+  uniform float uReady, uFull, uDim, uIntro, uBorder;
   uniform vec2 uSize;
   varying vec2 vUv;
   varying float vOpen;
@@ -79,17 +80,15 @@ export const photoFragment = /* glsl */ `
     // The photo itself, inside the paper edge.
     vec2 inner = uSize - 2.0 * uBorder * (1.0 - vOpen);
     vec2 uv = (vUv - 0.5) * uSize / inner + 0.5;
-    vec2 split = vec2(uVelocity * 0.014 * (1.0 - vOpen), 0.0);
-    vec3 small = vec3(texture2D(uMap, uv + split).r, texture2D(uMap, uv).g, texture2D(uMap, uv - split).b);
-    vec3 photo = mix(texture2D(uBlur, uv).rgb, small, uReady);
+    vec3 photo = mix(texture2D(uBlur, uv).rgb, texture2D(uMap, uv).rgb, uReady);
     photo = mix(photo, texture2D(uMapFull, uv).rgb, uFull);
 
-    // Warm white paper, brightest at the top where the bulbs are.
+    // White paper, a little darker towards the bottom.
     vec2 q = (abs(uv - 0.5) - 0.5) * inner;
     float d = max(q.x, q.y);
     float paper = smoothstep(-fwidth(d), 0.0, d) * (1.0 - smoothstep(0.9, 1.0, vOpen));
-    vec3 light = mix(vec3(0.40, 0.37, 0.33), vec3(0.78, 0.66, 0.50), pow(vUv.y, 3.0));
-    gl_FragColor = vec4(mix(photo, light, paper) * uDim, edge(vUv) * uIntro);
+    vec3 white = vec3(0.93, 0.90, 0.84) * mix(0.86, 1.0, vUv.y);
+    gl_FragColor = vec4(mix(photo, white, paper), edge(vUv) * uIntro * uDim);
     #include <colorspace_fragment>
   }
 `;
@@ -150,43 +149,7 @@ export const clipFragment = /* glsl */ `
     float shape = max(1.0 - smoothstep(-soft, 0.0, wood), steel);
     float shadow = 0.5 * (1.0 - smoothstep(-0.02, 0.05, box(vPos - vec2(0.018, -0.03), size, 0.014)));
     float alpha = max(shape, shadow);
-    gl_FragColor = vec4(color * shape / max(alpha, 1e-3) * vDim, alpha * vIntro);
-    #include <colorspace_fragment>
-  }
-`;
-
-// Places the light a photo throws on the wall just behind it.
-export const glowVertex = /* glsl */ `
-  uniform float uAngle, uY, uRadius, uMargin;
-  uniform vec2 uSize;
-  varying vec2 vPos;
-
-  void main() {
-    vPos = position.xy * (uSize + 2.0 * uMargin);
-    float angle = uAngle + vPos.x / uRadius;
-    float r = uRadius + 0.12;
-    gl_Position = projectionMatrix * viewMatrix * vec4(sin(angle) * r, uY + vPos.y, -cos(angle) * r, 1.0);
-  }
-`;
-
-// Samples the tiny preview so the glow carries the photo's own colours.
-export const glowFragment = /* glsl */ `
-  uniform sampler2D uBlur;
-  uniform float uDim, uIntro, uMargin, uStrength;
-  uniform vec2 uSize;
-  varying vec2 vPos;
-
-  void main() {
-    vec2 uv = clamp(vPos / uSize + 0.5, 0.12, 0.88);
-    vec3 light = vec3(0.0);
-    for (int i = 0; i < 4; i++) {
-      vec2 o = vec2(i < 2 ? -0.1 : 0.1, (i == 0 || i == 2) ? -0.1 : 0.1);
-      light += textureLod(uBlur, uv + o, 3.0).rgb * 0.25;
-    }
-    vec2 q = max(abs(vPos) - uSize * 0.5, 0.0);
-    float d = length(q) / uMargin;
-    float fall = pow(max(1.0 - d, 0.0), 2.2);
-    gl_FragColor = vec4(light * fall * uStrength * uDim * uIntro, 1.0);
+    gl_FragColor = vec4(1.25 * color * shape / max(alpha, 1e-3), alpha * vIntro * vDim);
     #include <colorspace_fragment>
   }
 `;
@@ -202,13 +165,13 @@ export const bulbVertex = /* glsl */ `
     vPos = position.xy * 2.0;
     vSeed = bulb.z;
     float angle = facing(bulb.x);
-    vec4 view = viewMatrix * vec4(sin(angle) * uRadius, bulb.y - (bulb.z < 0.0 ? 0.0 : 0.03), -cos(angle) * uRadius, 1.0);
+    vec4 view = viewMatrix * vec4(sin(angle) * uRadius, bulb.y - 0.03, -cos(angle) * uRadius, 1.0);
     view.xy += position.xy * uSpread;
     gl_Position = abs(angle) > BEHIND ? HIDDEN : projectionMatrix * view;
   }
 `;
 
-// A warm filament with a soft halo that spills onto the plaster; each bulb twinkles in its own time.
+// An amber glass bulb in a dark cap, with a soft warm halo; each one twinkles in its own time.
 export const bulbFragment = /* glsl */ `
   uniform float uTime, uDim, uIntro;
   varying vec2 vPos;
@@ -216,21 +179,14 @@ export const bulbFragment = /* glsl */ `
 
   void main() {
     float d = length(vPos);
-    // A brass nail holding the string: a small dome with one highlight.
-    if (vSeed < 0.0) {
-      float dome = smoothstep(0.105, 0.075, d);
-      float shine = smoothstep(0.07, 0.0, length(vPos - vec2(-0.025, 0.035)));
-      gl_FragColor = vec4((vec3(0.3, 0.17, 0.07) + vec3(0.5, 0.4, 0.25) * shine) * dome * uDim * uIntro, 1.0);
-      #include <colorspace_fragment>
-      return;
-    }
-    float core = smoothstep(0.11, 0.045, d);
-    float halo = pow(max(1.0 - d, 0.0), 3.0);
-    float twinkle = 0.72 + 0.28 * sin(uTime * (0.7 + vSeed * 1.6) + vSeed * 40.0);
-    twinkle *= mix(1.0, 0.45, smoothstep(0.93, 1.0, sin(uTime * 0.9 + vSeed * 90.0)));
+    float twinkle = 0.8 + 0.2 * sin(uTime * (0.5 + vSeed) + vSeed * 40.0);
     float on = smoothstep(0.0, 0.12, uIntro * 1.12 - vSeed * 0.7 - 0.3);
-    vec3 light = vec3(1.0, 0.78, 0.46) * core * 1.1 + vec3(1.0, 0.42, 0.11) * halo * 0.16;
-    gl_FragColor = vec4(light * twinkle * on * uDim, 1.0);
+    float glass = smoothstep(0.135, 0.11, d);
+    float cap = smoothstep(0.055, 0.035, abs(vPos.x)) * smoothstep(0.05, 0.07, vPos.y) * smoothstep(0.2, 0.17, vPos.y);
+    float halo = pow(max(1.0 - d, 0.0), 3.0) * 0.42 * twinkle * on;
+    vec3 lit = mix(vec3(1.0, 0.45, 0.07), vec3(1.0, 0.90, 0.55), smoothstep(0.12, 0.0, d) * twinkle * on);
+    vec3 color = mix(mix(vec3(1.0, 0.55, 0.16), vec3(0.16, 0.12, 0.09), cap), lit, glass);
+    gl_FragColor = vec4(color, max(max(glass, cap), halo) * uIntro * uDim);
     #include <colorspace_fragment>
   }
 `;
@@ -248,51 +204,158 @@ export const wireVertex = /* glsl */ `
   }
 `;
 
-// Copper wire, lit by its own bulbs.
+// Thin dark wire.
 export const wireFragment = /* glsl */ `
   uniform float uDim, uIntro;
   void main() {
-    gl_FragColor = vec4(vec3(0.2, 0.11, 0.055) * uDim * uIntro, 1.0);
+    gl_FragColor = vec4(0.09, 0.065, 0.045, 0.9 * uDim * uIntro);
     #include <colorspace_fragment>
   }
 `;
 
-// Passes wall position through for the plaster texture.
-export const wallVertex = /* glsl */ `
-  varying vec3 vWorld;
+// Stands a post in the water, just behind the strings.
+export const postVertex = /* glsl */ `
+  uniform float uRadius, uHeight;
+  attribute float angle;
+  varying vec2 vPos;
+  varying float vSeed;
+  ${wrap}
   void main() {
-    vec4 world = modelMatrix * vec4(position, 1.0);
-    vWorld = world.xyz;
-    gl_Position = projectionMatrix * viewMatrix * world;
+    float middle = facing(angle);
+    // Slightly thinner towards the top
+    float side = middle + position.x * mix(0.1, 0.075, position.y + 0.5) / uRadius;
+    float r = uRadius + 0.12;
+    vSeed = fract(angle * 3.17) * 10.0;
+    // A short piece goes on below the surface
+    vPos = vec2(position.x * 2.0, mix(-0.4, uHeight, position.y + 0.5));
+    gl_Position = abs(middle) > BEHIND
+      ? HIDDEN
+      : projectionMatrix * viewMatrix * vec4(sin(side) * r, vPos.y, -cos(side) * r, 1.0);
   }
 `;
 
-// Dark, uneven plaster that fades to black towards the ceiling.
-export const wallFragment = /* glsl */ `
-  uniform float uRotation;
-  varying vec3 vWorld;
+// Round, weathered wood: silver-grey with long cracks and knots, and a dark, wet foot.
+export const postFragment = /* glsl */ `
+  uniform float uDim, uIntro;
+  varying vec2 vPos;
+  varying float vSeed;
   ${noise}
   void main() {
-    float angle = atan(vWorld.x, -vWorld.z) - uRotation;
-    vec2 p = vec2(cos(angle), sin(angle)) * 7.0;
-    float stain = fbm(vec2(p.x * 0.5 + p.y * 0.31, vWorld.y * 0.35 + p.y * 0.4));
-    float grit = fbm(vec2(p.x + p.y * 0.7, vWorld.y) * 5.0);
-    float base = 0.0008 + 0.006 * stain * stain * (0.4 + grit);
-    base *= 1.0 - smoothstep(4.0, 11.0, vWorld.y);
-    gl_FragColor = vec4(vec3(1.0, 0.96, 0.92) * base, 1.0);
+    // Around the post rather than across it, so the grain crowds together at the edges
+    float round_ = asin(clamp(vPos.x, -0.999, 0.999));
+    float bend = (vnoise(vec2(vPos.y * 1.7, vSeed)) - 0.5) * 0.7;
+    vec2 at = vec2(round_ * 5.0 + bend + vSeed, vPos.y * 0.9);
+    float grain = vnoise(at * vec2(2.2, 1.6)) * 0.55 + vnoise(at * vec2(6.0, 2.4)) * 0.45;
+    float crack = smoothstep(0.80, 0.93, vnoise(at * vec2(3.2, 0.8) + 31.0));
+    float knot = smoothstep(0.16, 0.0, length(vec2(round_ * 0.5 - sin(vSeed * 9.0) * 0.3, fract(vPos.y * 0.31 + vSeed) - 0.5) * vec2(1.0, 2.6)));
+    vec3 wood = mix(vec3(0.135, 0.108, 0.085), vec3(0.42, 0.37, 0.31), grain);
+    wood *= (1.0 - 0.72 * crack) * (1.0 - 0.5 * knot);
+    // Light falls from the right; the left side only gets the sky
+    float light = 0.34 + 0.75 * max(sin(round_ + 0.75) * 0.75 + 0.2, 0.0);
+    wood *= light * (1.0 - 0.45 * pow(abs(vPos.x), 6.0));
+    // Damp at the foot, with a green line of algae at the water
+    float damp_ = 1.0 - smoothstep(0.12, 0.55 + 0.2 * grain, vPos.y);
+    wood = mix(wood, wood * vec3(0.36, 0.40, 0.30), damp_);
+    float under = smoothstep(0.01, -0.02, vPos.y);
+    wood = mix(wood, vec3(${WATER.join(", ")}), 0.6 * under);
+    float seen = mix(1.0, 0.6 * smoothstep(-0.4, 0.0, vPos.y), under);
+    gl_FragColor = vec4(wood, seen * uIntro * mix(0.15, 1.0, uDim));
     #include <colorspace_fragment>
   }
 `;
 
-// Wet asphalt: mirror-sharp in puddles, long vertical streaks where the ground is only damp.
-export const floorShader = {
-  name: "WetFloor",
+// Passes the position on the dome through.
+export const skyVertex = /* glsl */ `
+  varying vec3 vWorld;
+  void main() {
+    vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+    gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+  }
+`;
+
+// Reads the waterline in a direction around the lake, in the same frame as the panorama.
+const shore = /* glsl */ `
+  uniform sampler2D uShoreline;
+  uniform float uStart, uTilt;
+  float turnOf(vec3 view) { return (atan(view.x, -view.z) - uRotation) / 6.2831853 + uStart; }
+  float shoreAt(float turn) { return texture2D(uShoreline, vec2(turn, 0.5)).r; }
+`;
+
+// The photographed morning: hills and trees in front of a sky that drifts and slowly changes shape.
+export const skyFragment = /* glsl */ `
+  uniform sampler2D uSky, uShore;
+  uniform float uRotation, uTime, uReady;
+  varying vec3 vWorld;
+  ${noise}
+  ${shore}
+  const vec3 HIGH = vec3(0.30, 0.45, 0.70);
+  const vec3 LOW = vec3(0.78, 0.80, 0.82);
+
+  void main() {
+    vec3 view = normalize(vWorld - cameraPosition);
+    float turn = turnOf(view);
+    float up = asin(clamp(view.y, -1.0, 1.0));
+    // Seen from under the water this is the reflection. The land stands on the shore below eye level, so
+    // it has to mirror around the waterline instead of the horizon.
+    if (cameraPosition.y < 0.0) {
+      float line = shoreAt(turn);
+      up = max(up + 2.0 * line, line + 0.002);
+    }
+    up += uTilt;
+
+    // The angle jumps from one end of the picture to the other; take the smaller step on both sides.
+    vec2 dx = vec2(dFdx(turn), dFdx(up)), dy = vec2(dFdy(turn), dFdy(up));
+    float other = fract(turn + 0.5);
+    if (abs(dFdx(other)) < abs(dx.x)) dx.x = dFdx(other);
+    if (abs(dFdy(other)) < abs(dy.x)) dy.x = dFdy(other);
+
+    // Clouds: the whole sky moves round, and slow swirls keep reshaping it.
+    vec2 swirl = vec2(vnoise(vec2(turn * 40.0, up * 9.0) + uTime * 0.03), vnoise(vec2(turn * 40.0 + 9.0, up * 9.0) - uTime * 0.025)) - 0.5;
+    // The best clouds hang high in the photo; pulling them down brings them into view above the hills
+    float lift = 1.0 + 0.75 * smoothstep(0.02, 0.4, up);
+    vec2 at = vec2(turn - 0.47 - uTime * 0.0008 + swirl.x * 0.006, min(max(up, 0.004) * lift / 1.5707963 + swirl.y * 0.012, 0.98));
+    vec2 skyScale = vec2(1.0, 0.63662 * lift);
+    vec3 color = textureGrad(uSky, at, dx * skyScale, dy * skyScale).rgb;
+    // Deeper blue between the clouds, so their shapes stand out
+    color *= 1.0 - vec3(0.95, 0.62, 0.28) * smoothstep(0.08, 0.5, color.b - color.r);
+
+    // Shore: rows 1600 to 2304 of the panorama, 704 of them.
+    float row = 2048.0 - up * 1303.7973;
+    vec2 landScale = vec2(1.0, 1.85198);
+    vec4 land = textureGrad(uShore, vec2(turn, 1.0 - (row - 1600.0) / 704.0), dx * landScale, dy * landScale);
+    land.a *= step(1601.0, row);
+    // Lift the shadows a little: the camera saw the hills darker than an eye would
+    vec3 hills = pow(land.rgb, vec3(0.82)) * 1.2;
+    color = mix(color, hills, land.a);
+
+    color = mix(mix(LOW, HIGH, smoothstep(0.0, 0.9, up)), color, uReady);
+    gl_FragColor = vec4(color, 1.0);
+    #include <colorspace_fragment>
+    gl_FragColor.rgb += dither(gl_FragCoord.xy);
+  }
+`;
+
+// The water, seen the way real water is: a mirror far away, clear and dark near the viewer, with small
+// wind waves that bend the reflection. The handwritten note lies on it.
+export const lakeShader = {
+  name: "Lake",
   uniforms: {
     tDiffuse: { value: null },
     color: { value: null },
     textureMatrix: { value: null },
     uRotation: { value: 0 },
     uTime: { value: 0 },
+    uWaves: { value: null },
+    uShoreline: { value: null },
+    uStart: { value: 0 },
+    uTilt: { value: 0 },
+    // Rings on the water: place, age in seconds and strength.
+    uRings: { value: null },
+    uNote: { value: null },
+    // Where the note lies, seen from uNoteEye: its angle, near edge, far edge and turn to the side.
+    uNoteArea: { value: null },
+    uNoteEye: { value: 0 },
+    uNoteInk: { value: 0 },
   },
   vertexShader: /* glsl */ `
     uniform mat4 textureMatrix;
@@ -305,62 +368,94 @@ export const floorShader = {
     }
   `,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float uRotation, uTime;
+    uniform sampler2D tDiffuse, uNote, uWaves;
+    uniform vec4 uNoteArea, uRings[${RINGS}];
+    uniform float uRotation, uTime, uNoteEye, uNoteInk;
     varying vec4 vProjected;
     varying vec3 vWorld;
     ${noise}
+    ${shore}
+    const vec3 DEEP = vec3(${WATER.join(", ")});
+    const vec3 INK = vec3(0.93, 0.95, 0.90);
+
+    vec2 lean(vec2 at) { return texture2D(uWaves, at).rg; }
+
     void main() {
+      vec3 toEye = cameraPosition - vWorld;
+      float far = length(toEye);
+      vec3 view = toEye / far;
+
+      // The water ends at the photographed shore.
+      float turn = turnOf(-view);
+      float below = shoreAt(turn) - asin(-view.y);
+      // Grass and mud make the edge uneven, more so where the land is close
+      float close = max(asin(view.y) - below, 0.0);
+      below += ((vnoise(vec2(turn * 300.0, 3.0)) - 0.5) * 0.07 + (vnoise(vec2(turn * 1900.0, 7.0)) - 0.5) * 0.02) * close;
+      // Shallow water lets the photographed bank shine through, so the two melt together
+      float soft = fwidth(below) + 0.0004 + 0.11 * close;
+      float wet = smoothstep(-0.25 * soft, soft, below);
+      if (wet <= 0.0) discard;
+
+      // Waves of three sizes that travel at their own speed. Patches of calm drift between them.
       float s = sin(uRotation), c = cos(uRotation);
-      vec2 ground = mat2(c, -s, s, c) * vWorld.xz;
-      float puddle = smoothstep(0.36, 0.52, fbm(ground * 0.6));
-      float grain = vnoise(ground * 42.0) * 0.6 + vnoise(ground * 95.0) * 0.4;
-      vec2 ripple = vec2(vnoise(ground * 3.0 + uTime * 0.15), vnoise(ground * 3.0 - uTime * 0.12)) - 0.5;
-      vec2 uv = vProjected.xy / vProjected.w;
-      uv += ripple * mix(0.012, 0.004, puddle) + (grain - 0.5) * mix(0.02, 0.0, puddle);
-      float spread = mix(0.06, 0.005, puddle);
-      vec3 light = vec3(0.0);
-      float total = 0.0;
-      for (int i = -6; i <= 6; i++) {
-        float t = float(i) / 6.0;
-        float w = exp(-t * t * 2.5);
-        float x = (hash(gl_FragCoord.xy + float(i)) - 0.5) * spread * 0.5;
-        light += texture2D(tDiffuse, uv + vec2(x, t * spread)).rgb * w;
-        total += w;
+      vec2 water = mat2(c, -s, s, c) * vWorld.xz;
+      float breeze = smoothstep(0.25, 0.8, vnoise(water * vec2(0.035, 0.09) + uTime * 0.02));
+      vec2 slope = lean(water * 0.038 + vec2(0.003, 0.009) * uTime) * 0.55
+                 + lean(water * 0.11 + vec2(-0.009, 0.015) * uTime + 0.37) * mix(0.25, 0.5, breeze)
+                 + lean(water * 0.33 + vec2(0.02, -0.03) * uTime + 0.71) * mix(0.05, 0.28, breeze);
+      slope = mat2(c, s, -s, c) * slope * 0.36;
+
+      // Rings where a fish touched the surface.
+      for (int i = 0; i < ${RINGS}; i++) {
+        vec4 ring = uRings[i];
+        if (ring.w <= 0.0) continue;
+        vec2 out_ = vWorld.xz - ring.xy;
+        float r = length(out_), front = ring.z * 0.85;
+        float shape = exp(-pow((r - front * 0.72) / (0.12 + front * 0.3), 2.0));
+        slope += out_ / max(r, 0.05) * cos((r - front) * 15.0) * shape * ring.w * 0.22 * exp(-ring.z * 0.75);
       }
-      light /= total;
-      vec3 view = normalize(cameraPosition - vWorld);
-      float fresnel = 0.22 + 0.78 * pow(1.0 - clamp(view.y, 0.0, 1.0), 2.0);
-      vec3 asphalt = vec3(0.0016, 0.0017, 0.002) * (0.3 + grain);
-      vec3 color = asphalt + light * fresnel * mix(1.0 * (0.4 + grain), 1.35, puddle);
-      gl_FragColor = vec4(color, 1.0);
+
+      // Far away the waves are smaller than a pixel: there they only stretch the reflection.
+      vec2 mirror = vProjected.xy / vProjected.w;
+      vec2 ahead = normalize(view.xz);
+      float along = dot(slope, ahead), across = dot(slope, vec2(ahead.y, -ahead.x));
+      float grazing = clamp(view.y, 0.0, 1.0);
+      vec2 bend = vec2(across * grazing * 1.6, along * 1.7) / (1.0 + far * 0.012);
+      float stretch = mix(0.003, 0.05, smoothstep(6.0, 70.0, far)) * mix(0.5, 1.0, breeze);
+      // Near the shore the reflection may not reach past the waterline.
+      float room = below * 1.02;
+      vec3 light = vec3(0.0);
+      for (int i = 0; i < 6; i++) {
+        // Distant waves are seen on the side that faces the viewer, which mirrors the higher, brighter sky
+        float t = 0.3 - float(i) * 0.24 + (hash(gl_FragCoord.xy + float(i)) - 0.5) * 0.16;
+        vec2 uv = mirror + bend + vec2(0.0, t * stretch);
+        uv.y = min(uv.y, mirror.y + room);
+        light += texture2D(tDiffuse, uv).rgb;
+      }
+      light /= 6.0;
+
+      // How much is mirrored depends on the angle, so every small wave shades itself.
+      float facing = clamp(dot(normalize(vec3(-slope.x, 1.0, -slope.y)), view), 0.0, 1.0);
+      float shine = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+
+      // The note lies curved around the viewer, so every letter stands upright, and it stays put while the
+      // lake turns beneath it.
+      vec2 ray = vec2(vWorld.x, uNoteEye - vWorld.z);
+      vec2 at = vec2((atan(ray.x, ray.y) - uNoteArea.w) / uNoteArea.x + 0.5,
+                     (length(ray) - uNoteArea.y) / (uNoteArea.z - uNoteArea.y));
+      at += slope * vec2(0.03, 0.16);
+      float stroke = texture2D(uNote, at).r;
+      float around = textureLod(uNote, at, 4.0).r;
+      // Calmer, darker water around the letters keeps them readable
+      shine *= 1.0 - 0.7 * around * uNoteInk;
+
+      vec3 color = mix(DEEP, light, shine);
+      // A dark, wet edge where the water meets the land
+      color *= mix(0.7, 1.0, smoothstep(0.0, 0.01, below));
+      color = mix(color, INK, min(stroke * 1.4, 1.0) * uNoteInk);
+      gl_FragColor = vec4(color, wet);
       #include <colorspace_fragment>
+      gl_FragColor.rgb += dither(gl_FragCoord.xy);
     }
   `,
 };
-
-// Covers the whole screen regardless of the camera.
-export const filmVertex = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = position.xy * 0.5 + 0.5;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
-  }
-`;
-
-// Vignette plus film grain, which also hides banding in the dark areas.
-export const filmFragment = /* glsl */ `
-  uniform float uTime, uAspect;
-  varying vec2 vUv;
-  ${noise}
-  void main() {
-    float n = hash(gl_FragCoord.xy + floor(uTime * 24.0) * 7.31) - 0.5;
-    vec2 q = (vUv - 0.5) * vec2(min(uAspect, 1.4), 1.0);
-    float shade = smoothstep(0.42, 1.05, length(q)) * 0.75;
-    shade = max(shade, smoothstep(0.84, 1.02, vUv.y) * 0.8);
-    shade = max(shade, smoothstep(0.2, 0.0, vUv.y) * 0.45);
-    float grain = abs(n) * 0.05;
-    float alpha = shade + grain;
-    gl_FragColor = vec4(vec3(step(0.0, n) * grain / max(alpha, 1e-4)), alpha);
-  }
-`;

@@ -1,9 +1,6 @@
 // Three.js engine for the photo wall. Framework-free: the React component only calls its methods.
 import {
-  AdditiveBlending,
-  BackSide,
   CircleGeometry,
-  CylinderGeometry,
   ImageBitmapLoader,
   Mesh,
   PerspectiveCamera,
@@ -21,7 +18,9 @@ import {
 } from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { photoFullSrc, photoSrc, type Photo } from "@/lib/photos-data";
+import { createBirds } from "./birds";
 import { createClips } from "./clips";
+import { createFish } from "./fish";
 import {
   BORDER,
   buildTiles,
@@ -31,24 +30,33 @@ import {
   wrapAngle,
   type Tile,
 } from "./layout";
+import { createLandscape, SHORE_SRC, SKY_SRC } from "./landscape";
 import { createLights } from "./lights";
-import {
-  filmFragment,
-  filmVertex,
-  floorShader,
-  glowFragment,
-  glowVertex,
-  photoFragment,
-  photoVertex,
-  wallFragment,
-  wallVertex,
-} from "./shaders";
+import { createNote } from "./note";
+import { createPosts } from "./posts";
+import { lakeShader, photoFragment, photoVertex } from "./shaders";
+import { createWaves } from "./waves";
 
 // Camera placement and motion feel.
 const CAMERA = { y: 2.5, z: 3.9, lookY: 3.3, fov: 52 };
 const OPEN_DISTANCE = 2.4;
 const OPEN_SECONDS = 1.05;
-const GLOW_MARGIN = 1.1;
+// How far the lake reaches, and how much of a photo stays visible when another one is open or
+// pointed at.
+const LAKE_RADIUS = 700;
+// Where the nearest bank begins; the koi stay on this side of it.
+const SHALLOWS = 12.6;
+const FADED = { open: 0.04, hover: 0.5 };
+
+// The note on the water: its top edge as a share of the screen height, just in front of the posts, its height in pixels, and the room it leaves at the sides.
+const NOTE = { top: 0.835, height: { share: 0.088, min: 50, max: 104 }, side: 38 };
+
+// Pixels taken by the page's title (bottom left) and view button (bottom right), which the note must
+// not touch. The small title has no hint below it on short screens; see PhotoWall.tsx.
+const pageControls = (width: number, height: number) =>
+  width > 768
+    ? { title: 392, button: 190, above: 140 }
+    : { title: 215, button: 160, above: height <= 700 ? 78 : 98 };
 
 // Angles beyond the visible arc at which photos start to load and are let go again, and the
 // turning speed above which nothing new is requested.
@@ -62,6 +70,8 @@ const SIDE_BY_SIDE =
 
 export interface PhotoWallOptions {
   photos: Photo[];
+  note: string[];
+  noteFont: string;
   onHover: (photo: number | null) => void;
   onPick: (photo: number | null) => void;
   onSwipe: (direction: 1 | -1) => void;
@@ -78,7 +88,6 @@ export interface PhotoWallScene {
 
 interface TileView extends Tile {
   mesh: Mesh<PlaneGeometry, ShaderMaterial>;
-  glow: Mesh<PlaneGeometry, ShaderMaterial>;
   lift: number;
   dim: number;
   open: number;
@@ -110,52 +119,72 @@ export function createPhotoWall(
     antialias: true,
     powerPreference: "high-performance",
   });
-  renderer.setClearColor(0x000000);
+  // The colour of the sky near the horizon, shown for the moment before the first frame
+  renderer.setClearColor(0xe4e8ec);
   const scene = new Scene();
-  const camera = new PerspectiveCamera(CAMERA.fov, 1, 0.1, 40);
+  const camera = new PerspectiveCamera(CAMERA.fov, 1, 0.1, 2000);
 
-  // Wall, floor and film overlay.
-  const wall = new Mesh(
-    new CylinderGeometry(RADIUS + 0.2, RADIUS + 0.2, 14, 96, 1, true),
-    new ShaderMaterial({
-      vertexShader: wallVertex,
-      fragmentShader: wallFragment,
-      uniforms: { uRotation: { value: 0 } },
-      side: BackSide,
-    })
-  );
-  wall.position.y = 7;
+  let disposed = false;
+
+  // Clock and turn of the lake, shared by the sky, the water and what lives there.
+  const world = { uRotation: { value: 0 }, uTime: { value: 0 } };
+  const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+
+  // Sky, shore and the lake that mirrors them.
+  const landscape = createLandscape(world);
   const mirrorSize = coarse ? 512 : 1024;
-  const floor = new Reflector(new CircleGeometry(RADIUS + 0.2, 64), {
+  const lake = new Reflector(new CircleGeometry(LAKE_RADIUS, 96), {
     textureWidth: mirrorSize,
     textureHeight: mirrorSize,
     clipBias: 0.001,
     multisample: coarse ? 0 : 4,
-    shader: floorShader,
+    shader: lakeShader,
   });
-  floor.rotation.x = -Math.PI / 2;
-  const floorUniforms = (floor.material as ShaderMaterial).uniforms;
-  const film = new Mesh(
-    new PlaneGeometry(2, 2),
-    new ShaderMaterial({
-      vertexShader: filmVertex,
-      fragmentShader: filmFragment,
-      uniforms: { uTime: { value: 0 }, uAspect: { value: 1 } },
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-    })
+  lake.rotation.x = -Math.PI / 2;
+  const lakeMaterial = lake.material as ShaderMaterial;
+  // See-through where the shore begins, and never in the way of the fish below it
+  lakeMaterial.transparent = true;
+  lakeMaterial.depthWrite = false;
+  const lakeUniforms = lakeMaterial.uniforms;
+  const waves = createWaves(Math.min(8, maxAnisotropy));
+  Object.assign(lakeUniforms, world);
+  lakeUniforms.uWaves.value = waves;
+  for (const name of ["uShoreline", "uStart", "uTilt"] as const)
+    lakeUniforms[name] = landscape.uniforms[name];
+  scene.add(landscape.sky, lake);
+
+  // The note on the water; laid out again when its font arrives.
+  const note = createNote(
+    options.note,
+    options.noteFont,
+    maxAnisotropy,
+    () => {
+      if (!disposed) resize();
+    }
   );
-  film.frustumCulled = false;
-  film.renderOrder = 100;
-  // Keep the film overlay out of the mirror image, or its grain turns the wet floor grey.
-  const renderMirror = floor.onBeforeRender;
-  floor.onBeforeRender = function (...args) {
-    film.visible = false;
-    renderMirror.apply(this, args);
-    film.visible = true;
+  const noteArea = new Vector4(1, 0, -1, 0);
+  lakeUniforms.uNote.value = note.texture;
+  lakeUniforms.uNoteArea.value = noteArea;
+  // A little behind the camera, so the letters still lean very slightly away.
+  const noteEye = CAMERA.z + 0.8;
+  lakeUniforms.uNoteEye.value = noteEye;
+
+  // Egrets over the lake and koi in it. The mirror leaves the fish out: they are under the water.
+  const birds = createBirds();
+  const pond = { eye: CAMERA.z, near: 6.6, far: 15, side: 0.62 };
+  const fish = createFish(coarse ? 7 : 11, pond, {
+    uNoteArea: lakeUniforms.uNoteArea,
+    uNoteEye: lakeUniforms.uNoteEye,
+    uNoteInk: lakeUniforms.uNoteInk,
+  });
+  lakeUniforms.uRings.value = fish.rings;
+  const drawMirror = lake.onBeforeRender;
+  lake.onBeforeRender = function (...parts) {
+    fish.group.visible = false;
+    drawMirror.apply(this, parts);
+    fish.group.visible = true;
   };
-  scene.add(wall, floor, film);
+  scene.add(birds.mesh, fish.group);
 
   // Textures of each photo: an inline preview, the wall copy, and the full copy once opened.
   const loader = new TextureLoader();
@@ -172,11 +201,10 @@ export function createPhotoWall(
   const media = photos.map(() => ({ blur: { value: blank }, wall: slot(), full: slot() }));
   const prepare = (texture: Texture) => {
     texture.colorSpace = SRGBColorSpace;
-    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    texture.anisotropy = Math.min(8, maxAnisotropy);
     renderer.initTexture(texture);
     return texture;
   };
-  let disposed = false;
   let previews = 0;
   photos.forEach((photo, i) => {
     loader.load(photo.blur, (texture) => {
@@ -185,6 +213,26 @@ export function createPhotoWall(
       previews++;
     });
   });
+
+  // The pictures of the sky and the shore. The wall waits for them, but not for ever: without them the lake
+  // lies under a plain morning sky.
+  let scenery: "loading" | "ready" | "missing" = "loading";
+  const picture = (src: string) =>
+    bitmapLoader.loadAsync(src).then((bitmap) => {
+      const texture = new Texture(bitmap as unknown as HTMLImageElement);
+      texture.flipY = false;
+      return texture;
+    });
+  Promise.all([picture(SKY_SRC), picture(SHORE_SRC)]).then(
+    (pictures) => {
+      if (disposed) return pictures.forEach((texture) => texture.dispose());
+      const [sky, shore] = pictures;
+      landscape.show(sky, shore);
+      pictures.forEach(prepare);
+      scenery = "ready";
+    },
+    () => (scenery = "missing")
+  );
 
   // Decoded photos waiting for the GPU; the main loop uploads one per frame.
   const uploads: { target: Slot; bitmap: ImageBitmap }[] = [];
@@ -220,7 +268,7 @@ export function createPhotoWall(
     target.state = "idle";
   };
 
-  const { tiles: layout, strings, loop } = buildTiles(photos);
+  const { tiles: layout, strings, posts: postAngles, loop } = buildTiles(photos);
 
   // Uniforms every tile, string and clip shares.
   const shared = {
@@ -231,13 +279,10 @@ export function createPhotoWall(
     uBorder: { value: BORDER },
     uVelocity: { value: 0 },
     uOpenCenter: { value: new Vector3() },
-    uMargin: { value: GLOW_MARGIN },
-    uStrength: { value: 0.03 },
   };
 
-  // Photo tiles and their glow.
+  // Photo tiles.
   const photoGeometry = new PlaneGeometry(1, 1, 20, 16);
-  const glowGeometry = new PlaneGeometry(1, 1, 16, 1);
   const tiles: TileView[] = layout.map((tile, i) => {
     const { blur, wall: small, full } = media[i];
     const own = {
@@ -269,31 +314,20 @@ export function createPhotoWall(
         },
       })
     );
-    const glow = new Mesh(
-      glowGeometry,
-      new ShaderMaterial({
-        vertexShader: glowVertex,
-        fragmentShader: glowFragment,
-        transparent: true,
-        depthWrite: false,
-        blending: AdditiveBlending,
-        uniforms: { ...shared, ...own, uBlur: blur, uDim: { value: 1 } },
-      })
-    );
-    mesh.frustumCulled = glow.frustumCulled = false;
+    mesh.frustumCulled = false;
     mesh.renderOrder = 2;
-    glow.renderOrder = 1;
-    scene.add(glow, mesh);
+    scene.add(mesh);
     return {
-      ...tile, mesh, glow, lift: 0, dim: 1, open: 0, delay: Math.random(),
+      ...tile, mesh, lift: 0, dim: 1, open: 0, delay: Math.random(),
       swing: 0, swingSpeed: 0, weight: 0.8 + Math.random() * 0.5,
     };
   });
 
-  // Fairy lights that carry the photos, and the clips that hold them.
+  // Fairy lights that carry the photos, the posts they are tied to, and the clips.
   const lights = createLights(strings, shared);
   const clips = createClips(layout, shared);
-  scene.add(lights.group, clips.mesh);
+  const posts = createPosts(postAngles, shared);
+  scene.add(posts.mesh, lights.group, clips.mesh);
 
   // Motion and interaction state. The wall starts turned away and swings into place.
   let rotation = -1.5;
@@ -450,6 +484,47 @@ export function createPhotoWall(
 
   // Keeps the canvas, camera and visible arc in step with the window.
   let pixelRatio = Math.min(window.devicePixelRatio, coarse ? 1.75 : 2);
+  // Finds the patch of water that shows the note at the wanted size on this screen, stretched away
+  // from the viewer like road markings so the letters keep their shape. Beside the title if there is
+  // room; above it otherwise, looking down a little further on small phones to make space.
+  let lookY = CAMERA.lookY;
+  const layNote = () => {
+    const slope = Math.tan((camera.fov * Math.PI) / 360);
+    const angleAt = (y: number) => Math.atan((2 * y - 1) * slope);
+    const reach = CAMERA.z + RADIUS;
+    const controls = pageControls(width, height);
+    const aspect = note.width / note.height;
+    const wanted = clamp(height * NOTE.height.share, NOTE.height.min, NOTE.height.max);
+    let tall = Math.min(wanted, (width - 2 * NOTE.side) / aspect);
+    let top = NOTE.top;
+    let shift = 0;
+    const crowded = (width - tall * aspect) / 2 < controls.title;
+    const above = (height - controls.above - tall) / height;
+    if (crowded && above < top) {
+      if (width > 768) {
+        tall = Math.min(tall, (width - controls.title - controls.button) / aspect);
+        shift = Math.max(0, controls.title - (width - tall * aspect) / 2);
+      } else top = above;
+    }
+    // Keep the posts standing just behind the note.
+    const pitch = Math.atan((CAMERA.lookY - CAMERA.y) / reach) - angleAt(NOTE.top) + angleAt(top);
+    lookY = CAMERA.y + Math.tan(pitch) * reach;
+    const distanceAt = (y: number) => CAMERA.y / Math.tan(angleAt(y) - pitch);
+    const far = distanceAt(top);
+    const near = distanceAt(top + tall / height);
+    const middle = (near + far) / 2;
+    const unit = (2 * slope * Math.hypot(middle, CAMERA.y)) / height;
+    // From pixels to angles and distances as seen from the note's eye, with room for the pool.
+    const back = noteEye - CAMERA.z;
+    const angle = (tall * aspect * unit) / (middle + back);
+    const spread = (note.pool / note.height) * (far - near);
+    noteArea.set(
+      angle * (1 + (2 * note.pool) / note.width),
+      near + back - spread,
+      far + back + spread,
+      (shift * unit) / (middle + back)
+    );
+  };
   const resize = () => {
     width = canvas.clientWidth || 1;
     height = canvas.clientHeight || 1;
@@ -458,8 +533,22 @@ export function createPhotoWall(
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    film.material.uniforms.uAspect.value = camera.aspect;
     const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+    layNote();
+    fish.uniforms.uHeight.value = height * pixelRatio;
+    // The koi keep to the water in view, and pale down where the page title stands
+    const bottom = Math.atan(Math.tan((camera.fov * Math.PI) / 360)) - Math.atan((lookY - CAMERA.y) / (CAMERA.z + RADIUS));
+    pond.near = Math.max(4.5, (CAMERA.y / Math.tan(bottom)) * 1.04);
+    pond.far = Math.min(pond.near * 2, SHALLOWS);
+    // On a narrow screen the note takes up the whole width, so they swim in the open water beyond it
+    if (noteArea.x > half * 1.3) {
+      pond.near = noteArea.z - (noteEye - CAMERA.z) + 0.2;
+      pond.far = Math.max(SHALLOWS, pond.near + 2);
+    }
+    pond.side = Math.min(0.62, half * 0.95);
+    const controls = pageControls(width, height);
+    const edge = 50 * pixelRatio;
+    fish.uniforms.uQuiet.value.set((controls.title - 40) * pixelRatio, (controls.above - 10) * pixelRatio, edge, edge);
     visibleAngle = half + Math.asin((CAMERA.z * Math.sin(half)) / RADIUS) + 0.4;
   };
   const observer = new ResizeObserver(resize);
@@ -521,15 +610,14 @@ export function createPhotoWall(
     tile.open = clamp(tile.open + (isOpen ? dt : -dt) / OPEN_SECONDS, 0, 1);
     tile.lift = damp(tile.lift, index === hovered ? 0.7 : 0, 9, dt);
     updateSwing(tile, dt);
-    const dimTo = isOpen ? 1 : opened >= 0 ? 0.02 : hovered >= 0 && index !== hovered ? 0.4 : 1;
+    const dimTo = isOpen ? 1 : opened >= 0 ? FADED.open : hovered >= 0 && index !== hovered ? FADED.hover : 1;
     tile.dim = damp(tile.dim, dimTo, 6, dt);
-    tile.mesh.visible = tile.glow.visible = Math.abs(away) < visibleAngle || tile.open > 0;
+    tile.mesh.visible = Math.abs(away) < visibleAngle || tile.open > 0;
     if (!tile.mesh.visible) return;
 
     const u = tile.mesh.material.uniforms;
     u.uAngle.value = away;
     u.uDim.value = tile.dim;
-    tile.glow.material.uniforms.uDim.value = isOpen ? 0.05 : tile.dim;
     u.uLift.value = tile.lift + 0.03 + Math.sin(time * 0.7 * tile.weight + tile.delay * 25) * 0.03;
     u.uTurn.value = tile.tilt + tile.swing;
     u.uIntro.value = easeOut(clamp(intro * 1.6 - Math.abs(away) * 0.35 - tile.row * 0.12, 0, 1));
@@ -576,7 +664,7 @@ export function createPhotoWall(
     if (time > 3 && ms < 200) watchSpeed(ms);
 
     // Start the entrance as soon as the inline previews are decoded.
-    if (previews === photos.length || now - started > 1500) intro = Math.min(1, intro + dt / 2);
+    if ((previews === photos.length && scenery !== "loading") || now - started > 2500) intro = Math.min(1, intro + dt / 2);
     const before = rotation;
     const follow = drag.active && drag.far ? 22 : intro < 1 ? 2.2 : 5;
     if (intro > 0) rotation = damp(rotation, targetRotation, follow, dt);
@@ -587,33 +675,40 @@ export function createPhotoWall(
     if (mouse && !drag.active && opened < 0 && Math.abs(speed) > 0.02)
       setHovered(pickAt(mouse.x, mouse.y));
 
-    // Camera: slow handheld sway plus a small parallax towards the pointer.
+    // Camera: a slow, gentle sway plus a small parallax towards the pointer.
     look.x = damp(look.x, opened >= 0 ? 0 : pointer.x, 3, dt);
     look.y = damp(look.y, opened >= 0 ? 0 : pointer.y, 3, dt);
-    const swayX = Math.sin(time * 0.61) * 0.03 + Math.sin(time * 1.37) * 0.012;
-    const swayY = Math.sin(time * 0.83 + 1) * 0.022 + Math.sin(time * 1.71) * 0.008;
+    const swayX = Math.sin(time * 0.41) * 0.018;
+    const swayY = Math.sin(time * 0.53 + 1) * 0.014;
     camera.position.set(look.x * 0.45 + swayX, CAMERA.y - look.y * 0.25 + swayY, CAMERA.z);
-    camera.lookAt(look.x * 0.75, CAMERA.lookY - look.y * 0.35, -RADIUS);
-    camera.rotateZ(-velocity * 0.02 + Math.sin(time * 0.47) * 0.0025);
+    camera.lookAt(look.x * 0.75, lookY - look.y * 0.35, -RADIUS);
+    camera.rotateZ(-velocity * 0.01);
 
     uploadNext();
     const box = updateOpenTarget();
     tiles.forEach((tile, i) => updateTile(tile, i, dt, box));
-    wall.material.uniforms.uRotation.value = rotation;
+    world.uRotation.value = rotation;
+    world.uTime.value = time;
+    if (scenery === "ready")
+      landscape.uniforms.uReady.value = Math.min(1, landscape.uniforms.uReady.value + dt * 1.5);
+    birds.update(dt, rotation - before);
+    fish.update(dt, rotation - before);
     shared.uRotation.value = rotation;
-    // Clips stay on the string and wait in the dark while their photo is open.
+    // Clips stay on the string and fade back while their photo is open.
     clips.update((photo) => ({
       turn: tiles[photo].tilt + tiles[photo].swing,
-      dim: photo === opened ? 0.02 : tiles[photo].dim,
+      dim: photo === opened ? FADED.open : tiles[photo].dim,
       intro: tiles[photo].mesh.material.uniforms.uIntro.value,
     }));
-    // The lights come on as the photos land, and dim while one is open.
+    // The lights come on as the photos land; lights and posts fade back while one is open.
     lights.uniforms.uTime.value = time;
     lights.uniforms.uIntro.value = intro;
     lights.uniforms.uDim.value = damp(lights.uniforms.uDim.value, opened >= 0 ? 0.12 : 1, 5, dt);
-    floorUniforms.uRotation.value = rotation;
-    floorUniforms.uTime.value = time;
-    film.material.uniforms.uTime.value = time;
+    posts.uniforms.uIntro.value = Math.min(1, intro * 3);
+    posts.uniforms.uDim.value = lights.uniforms.uDim.value;
+    // The note appears last and steps back while a photo is open.
+    const noteInk = opened >= 0 ? 0 : clamp(intro * 3 - 2, 0, 1);
+    lakeUniforms.uNoteInk.value = damp(lakeUniforms.uNoteInk.value, noteInk, 4, dt);
     renderer.render(scene, camera);
   };
   renderer.setAnimationLoop(frame);
@@ -653,16 +748,18 @@ export function createPhotoWall(
         release(item.wall);
         release(item.full);
       });
-      tiles.forEach(({ mesh, glow }) => {
-        mesh.material.dispose();
-        glow.material.dispose();
-      });
-      [photoGeometry, glowGeometry, wall.geometry, floor.geometry, film.geometry].forEach((g) => g.dispose());
+      tiles.forEach(({ mesh }) => mesh.material.dispose());
+      photoGeometry.dispose();
+      lake.geometry.dispose();
+      lake.dispose();
+      landscape.dispose();
+      waves.dispose();
+      birds.dispose();
+      fish.dispose();
+      posts.dispose();
       lights.dispose();
       clips.dispose();
-      wall.material.dispose();
-      film.material.dispose();
-      floor.dispose();
+      note.texture.dispose();
       renderer.dispose();
     },
   };

@@ -1,6 +1,5 @@
 // Fairy light strings that carry the photos, drawn as two meshes for the whole wall.
 import {
-  AdditiveBlending,
   BufferGeometry,
   Float32BufferAttribute,
   Group,
@@ -19,9 +18,7 @@ import { bulbFragment, bulbVertex, wireFragment, wireVertex } from "./shaders";
 const BULB_SPREAD = 0.62;
 
 export function createLights(strings: Knot[][], shared: Record<string, IUniform>) {
-  const { bulbs, wires, nails } = buildLights(strings);
-  // Nails are drawn with the bulbs, marked by a seed below zero.
-  const dots = [...bulbs, ...nails.map((nail) => ({ ...nail, seed: -1 }))];
+  const { bulbs, wires } = buildLights(strings);
   const uniforms = {
     ...shared,
     uTime: { value: 0 },
@@ -29,16 +26,15 @@ export function createLights(strings: Knot[][], shared: Record<string, IUniform>
     uIntro: { value: 0 },
     uSpread: { value: BULB_SPREAD },
   };
-  // Drawn over the hanging photos, so the light spills onto them, but under an opened one.
+  // Drawn over the hanging photos but under an opened one.
   const material = {
     uniforms,
     transparent: true,
     depthTest: false,
     depthWrite: false,
-    blending: AdditiveBlending,
   };
 
-  // Bulbs: one square, repeated for every light and nail.
+  // Bulbs: one square, repeated for every light.
   const square = new PlaneGeometry(1, 1);
   const bulbGeometry = new InstancedBufferGeometry();
   bulbGeometry.index = square.index;
@@ -46,7 +42,7 @@ export function createLights(strings: Knot[][], shared: Record<string, IUniform>
   bulbGeometry.setAttribute(
     "bulb",
     new InstancedBufferAttribute(
-      new Float32Array(dots.flatMap(({ angle, y, seed }) => [angle, y, seed])),
+      new Float32Array(bulbs.flatMap(({ angle, y, seed }) => [angle, y, seed])),
       3
     )
   );

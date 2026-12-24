@@ -2,7 +2,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowRight, Box, LayoutGrid, X } from "lucide-react";
-import { photos, photoTitle } from "@/lib/photos-data";
+import { photoNote, photos, photoTitle } from "@/lib/photos-data";
+import { handwriting } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 import PhotoGrid from "./PhotoGrid";
 import type { PhotoWallScene } from "./scene";
@@ -36,7 +37,7 @@ const defaultView = (): View =>
 
 // Shared look of the small round and pill buttons.
 const buttonStyle =
-  "inline-flex items-center justify-center gap-2 rounded-full border border-white/25 bg-black/50 text-sm text-stone-100 transition-colors hover:border-white/60 hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+  "inline-flex items-center justify-center gap-2 rounded-full border border-lake-ink/30 bg-white/75 text-sm text-lake-ink transition-colors hover:border-lake-ink/60 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lake-ink";
 
 export default function PhotoWall() {
   const automatic = useSyncExternalStore(subscribe, defaultView, () => null);
@@ -79,6 +80,8 @@ export default function PhotoWall() {
         if (cancelled || !canvasRef.current) return;
         sceneRef.current = createPhotoWall(canvasRef.current, {
           photos,
+          note: photoNote,
+          noteFont: handwriting.style.fontFamily,
           onHover: setHovered,
           onPick: open,
           onSwipe: step,
@@ -155,7 +158,7 @@ export default function PhotoWall() {
   return (
     <section
       aria-labelledby="photos-title"
-      className="dark fixed inset-0 overflow-hidden bg-black text-stone-100"
+      className="scheme-light fixed inset-0 overflow-hidden bg-linear-to-b from-lake-high via-lake-sky to-lake-mist text-lake-ink"
     >
       {/* 3D wall */}
       {view === "wall" && (
@@ -167,12 +170,23 @@ export default function PhotoWall() {
         />
       )}
 
+      {/* Pale sky behind the menu, so it stays readable over any photo */}
+      {view === "wall" && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[min(6rem,19svh)] bg-linear-to-b from-lake-sky/95 via-lake-sky/80 via-45% to-transparent"
+        />
+      )}
+
       {/* Grid fallback, scrolling below the menu */}
       {view === "grid" && (
         <div className="absolute inset-x-0 bottom-0 top-14 overflow-y-auto px-4 pb-24 pt-6 md:px-10">
-          <h1 id="photos-title" className="mb-8 text-4xl font-semibold tracking-tight">
+          <h1 id="photos-title" className="text-4xl font-semibold tracking-tight">
             Viewpoints
           </h1>
+          <p className={cn(handwriting.className, "fluid mb-7 mt-2 text-3xl leading-tight")}>
+            {photoNote.join(" ")}
+          </p>
           <PhotoGrid />
         </div>
       )}
@@ -209,16 +223,22 @@ export default function PhotoWall() {
       {view !== "grid" && (
         <div
           className={cn(
-            "pointer-events-none absolute bottom-6 left-5 transition-opacity duration-500 md:bottom-10 md:left-10",
+            // Light text on the dark water of the wall
+            "pointer-events-none absolute bottom-6 left-5 isolate transition-opacity duration-500 md:bottom-10 md:left-10",
+            view === "wall" &&
+              "text-white [text-shadow:0_1px_3px_rgb(4_24_26/0.45)] before:absolute before:-inset-x-8 before:-inset-y-5 before:-z-10 before:rounded-full before:bg-lake-ink/55 before:blur-2xl",
             shown && "opacity-0"
           )}
         >
           <h1 id="photos-title" className="text-4xl font-semibold tracking-tight md:text-6xl">
             Viewpoints
           </h1>
+          {/* Written on the water of the 3D wall */}
+          <p className="sr-only">{photoNote.join(" ")}</p>
           <p
             className={cn(
-              "mt-2 text-sm text-stone-300 transition-opacity duration-700",
+              // Small, short screens need this space for the note on the water
+              "mt-2 text-sm transition-opacity duration-700 max-md:[@media(max-height:700px)]:hidden",
               explored && "opacity-0"
             )}
           >
@@ -232,34 +252,34 @@ export default function PhotoWall() {
       {label && (
         <p
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-10 mx-auto hidden w-fit rounded-full bg-black/60 px-4 py-1.5 text-sm md:block"
+          className="pointer-events-none absolute inset-x-0 bottom-10 mx-auto hidden w-fit rounded-full bg-white/85 px-4 py-1.5 text-sm md:block"
         >
           {photoTitle(label)}
         </p>
       )}
 
-      {/* Details of the open photo */}
+      {/* Details of the open photo, on a patch of mist */}
       {shown && (
         <div
           ref={dialogRef}
           tabIndex={-1}
           role="dialog"
           aria-label={photoTitle(shown)}
-          className="absolute inset-x-5 bottom-5 outline-none beside:bottom-auto beside:left-auto beside:right-[5vw] beside:top-1/2 beside:w-[26vw] beside:-translate-y-1/2"
+          className="absolute inset-x-5 bottom-5 isolate outline-none before:absolute before:-inset-6 before:-z-10 before:rounded-[3rem] before:bg-white/80 before:blur-2xl beside:bottom-auto beside:left-auto beside:right-[5vw] beside:top-1/2 beside:w-[26vw] beside:-translate-y-1/2"
         >
           <div key={shown.id} className="animate-fade-in-right">
             <h2 className="text-2xl font-semibold leading-tight tracking-tight lg:text-4xl">
               {photoTitle(shown)}
             </h2>
-            <p className="mt-2 text-sm text-stone-300 lg:mt-4">{shown.alt}</p>
-            <p className="mt-1 text-sm text-stone-400">
+            <p className="mt-2 text-sm lg:mt-4">{shown.alt}</p>
+            <p className="mt-1 text-sm">
               {/* Without a place, the date is already the heading */}
               {shown.place && `Posted ${shown.posted} · `}
               <a
                 href={shown.link}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-stone-200 underline underline-offset-4 hover:text-white"
+                className="underline underline-offset-4 hover:decoration-2"
               >
                 View on Instagram
               </a>

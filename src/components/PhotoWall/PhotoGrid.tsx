@@ -18,7 +18,7 @@ export default function PhotoGrid() {
             href={photo.link}
             target="_blank"
             rel="noopener noreferrer"
-            className="group block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            className="group block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lake-ink"
           >
             <Image
               src={photoSrc(photo)}
@@ -31,9 +31,9 @@ export default function PhotoGrid() {
               style={{ backgroundColor: photo.color }}
             />
             {/* The caption never widens its photo */}
-            <span className="mt-2 block w-0 min-w-full text-sm text-stone-300 group-hover:text-white">
+            <span className="mt-2 block w-0 min-w-full text-sm group-hover:underline">
               {photo.place}
-              <span className="block text-stone-400">
+              <span className="block">
                 Posted {photo.posted}
                 <span className="sr-only">, opens on Instagram</span>
               </span>

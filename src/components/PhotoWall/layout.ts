@@ -1,11 +1,13 @@
-// Pure geometry for the photo wall: strings of lights, the prints clipped to them, and what a pointer hits.
+// Pure geometry for the photo wall: posts, strings of lights, the prints clipped to them, and what a
+// pointer hits.
 import type { Photo } from "@/lib/photos-data";
 
-// Wall size in world units. The wall is longer than one trip around the room: photos behind the
+// Wall size in world units. The wall is longer than one trip around the lake: photos behind the
 // viewer are hidden, so walking on keeps bringing new ones until the loop closes.
 export const RADIUS = 7;
 export const GAP = 0.32;
-export const FLOOR_CLEARANCE = 0.5;
+// Height of the lowest prints over the water, so the far shore stays in view below them.
+export const WATER_CLEARANCE = 2.75;
 // White edge around each print.
 export const BORDER = 0.07;
 // Space between the string and the top of a print; the clip bridges it.
@@ -13,18 +15,21 @@ export const DROP = 0.05;
 // Photo height without its border, and the space between a print and the string below it.
 const PHOTO_HEIGHT = 1.84;
 const ROW_GAP = 0.2;
-// How far a string dips between two hooks, and about how many prints hang between them.
+// How far a string dips between two posts, and about how many prints hang there on both rows.
 const SAG = 0.34;
-const PRINTS_PER_SWAG = 3;
+const PRINTS_PER_BAY = 6;
 // Prints hang a little crooked, but never so much that neighbours touch.
 const MAX_TILT = 0.06;
 // Prints wider than this hang from two clips.
 const TWO_CLIP_WIDTH = 2.05;
-// Where each row starts, so the columns never line up. Negative puts the newest photos mid-view.
-const ROW_STARTS = [-1.6, -0.7, -1.2];
 // Space between two bulbs, and how close one may come to a clip.
 const BULB_SPACING = 0.42;
 const CLIP_CLEARANCE = 0.13;
+// Heights of the two strings where they are tied, lower row first, and the top of the posts.
+const PRINT_HEIGHT = PHOTO_HEIGHT + 2 * BORDER;
+const LOWER_HOOK = WATER_CLEARANCE + PRINT_HEIGHT + DROP + SAG;
+const HOOKS = [LOWER_HOOK, LOWER_HOOK + ROW_GAP + PRINT_HEIGHT + DROP + SAG];
+export const POST_HEIGHT = HOOKS[1] + 0.12;
 const TAU = Math.PI * 2;
 
 export interface Tile {
@@ -38,7 +43,7 @@ export interface Tile {
   clips: number[];
 }
 
-// A fixed point of a string, measured along the wall: a hook, or a clip holding a print.
+// A fixed point of a string, measured along the wall: a post, or a clip holding a print.
 export interface Knot {
   x: number;
   y: number;
@@ -53,46 +58,64 @@ export function wrapAngle(angle: number, loop = TAU) {
   return angle - loop * Math.round(angle / loop);
 }
 
-// Hangs the photos in order, each on the shortest row so far, so neighbours in time stay neighbours
+// Splits the prints between two posts over both rows: rows of about the same length, and no long way
+// to go from one photo to the next. A bay holds few prints, so every split can be tried.
+function splitBay(widths: number[]): number[][] {
+  let best: number[][] = [widths.map((_, i) => i), []];
+  let lowest = Infinity;
+  for (let mask = 0; mask < 1 << widths.length; mask++) {
+    const ends = [0, 0];
+    const rows: number[][] = [[], []];
+    const middles = widths.map((width, i) => {
+      const row = (mask >> i) & 1;
+      rows[row].push(i);
+      ends[row] += width;
+      return ends[row] - width / 2;
+    });
+    const jump = Math.max(0, ...middles.slice(1).map((x, i) => Math.abs(x - middles[i])));
+    const cost = Math.abs(ends[0] - ends[1]) + 0.3 * jump;
+    if (cost < lowest) [best, lowest] = [rows, cost];
+  }
+  return best;
+}
+
+// Hangs the photos in order, a few at a time between two posts, so neighbours in time stay neighbours
 // on the wall. Tile numbers match photo numbers; loop is the angle after which the wall repeats.
-export function buildTiles(photos: Photo[]): { tiles: Tile[]; strings: Knot[][]; loop: number } {
-  const rows = ROW_STARTS.map((start) => ({ end: start, aspects: 0, photos: [] as number[] }));
-  const aspects = photos.map(({ width, height }) => width / height);
-  const edges = 2 * BORDER + GAP;
-  aspects.forEach((aspect, photo) => {
-    const row = rows.reduce((a, b) => (b.end < a.end ? b : a));
-    row.photos.push(photo);
-    row.aspects += aspect;
-    row.end += aspect * PHOTO_HEIGHT + edges;
-  });
-
-  // Every row gets the same length; small height differences absorb the remainder.
-  const length =
-    rows.reduce((sum, row, i) => sum + row.end - ROW_STARTS[i], 0) / rows.length;
+export function buildTiles(photos: Photo[]): {
+  tiles: Tile[];
+  strings: Knot[][];
+  posts: number[];
+  loop: number;
+} {
+  // Room each print needs, with the gap beside it.
+  const widths = photos.map(({ width, height }) => (width / height) * PHOTO_HEIGHT + 2 * BORDER + GAP);
   const tiles: Tile[] = [];
-  const strings: Knot[][] = [];
-  let bottom = FLOOR_CLEARANCE;
-  for (let row = rows.length - 1; row >= 0; row--) {
-    const members = rows[row].photos;
-    const photoHeight = (length - edges * members.length) / rows[row].aspects;
-    const height = photoHeight + 2 * BORDER;
-    const hookY = bottom + height + DROP + SAG;
-    const knots: Knot[] = [];
-    let x = ROW_STARTS[row] - GAP / 2;
+  const strings: Knot[][] = [[], []];
+  const posts: number[] = [];
+  const bays = Math.max(1, Math.round(photos.length / PRINTS_PER_BAY));
+  let x = 0;
 
-    // One swag of string at a time, hooked in the gaps between prints.
-    const swags = Math.max(1, Math.round(members.length / PRINTS_PER_SWAG));
-    for (let swag = 0; swag < swags; swag++) {
-      const group = members.slice(
-        Math.round((swag * members.length) / swags),
-        Math.round(((swag + 1) * members.length) / swags)
-      );
-      const half = group.reduce((sum, i) => sum + aspects[i] * photoHeight + edges, 0) / 2;
-      const middle = x + half;
-      knots.push({ x, y: hookY, clip: false });
-      for (const photo of group) {
-        const width = aspects[photo] * photoHeight + 2 * BORDER;
-        const centre = x + GAP / 2 + width / 2;
+  for (let bay = 0; bay < bays; bay++) {
+    const first = Math.round((bay * photos.length) / bays);
+    const members = widths.slice(first, Math.round(((bay + 1) * photos.length) / bays));
+    const rows = splitBay(members);
+    const lengths = rows.map((row) => row.reduce((sum, i) => sum + members[i], 0));
+    const half = Math.max(...lengths) / 2;
+    // The first bay, with the newest photos, hangs right in front of the viewer.
+    if (bay === 0) x = -half;
+    const middle = x + half;
+    posts.push(x / RADIUS);
+
+    rows.forEach((row, level) => {
+      const hookY = HOOKS[level];
+      // The shorter row gets wider gaps, so both strings end at the same post.
+      const spare = (2 * half - lengths[level]) / Math.max(1, row.length);
+      let left = x;
+      strings[level].push({ x, y: hookY, clip: false });
+      for (const i of row) {
+        const photo = first + i;
+        const width = members[i] - GAP;
+        const centre = left + (members[i] + spare) / 2;
         const t = (centre - middle) / half;
         const stringY = hookY - SAG * (1 - t * t);
         // Two clips follow the slope of the string; a single clip lets the print hang almost plumb.
@@ -101,35 +124,26 @@ export function buildTiles(photos: Photo[]): { tiles: Tile[]; strings: Knot[][];
         const tilt = Math.max(-MAX_TILT, Math.min(MAX_TILT, lean));
         const clips = double ? [-width * 0.34, width * 0.34] : [0];
         clips.forEach((dx) =>
-          knots.push({
+          strings[level].push({
             x: centre + dx * Math.cos(tilt),
             y: stringY + dx * Math.sin(tilt),
             clip: true,
           })
         );
         tiles[photo] = {
-          row, width, height, tilt, clips,
+          row: level, width, height: PRINT_HEIGHT, tilt, clips,
           angle: centre / RADIUS,
-          y: stringY - DROP - height / 2,
+          y: stringY - DROP - PRINT_HEIGHT / 2,
         };
-        x += width + GAP;
+        left += members[i] + spare;
       }
-    }
-    // End on the first hook, one loop later.
-    knots.push({ x, y: hookY, clip: false });
-    strings.push(knots);
-    bottom = hookY + ROW_GAP;
+    });
+    x += 2 * half;
   }
 
-  // A last string without photos runs along the foot of the wall.
-  const foot = Math.round(length / 3.2);
-  strings.push(
-    Array.from({ length: foot * 6 + 1 }, (_, i) => {
-      const t = ((i % 6) / 6) * 2 - 1;
-      return { x: (i / 6 / foot) * length, y: FLOOR_CLEARANCE - 0.1 - 0.26 * (1 - t * t), clip: false };
-    })
-  );
-  return { tiles, strings, loop: length / RADIUS };
+  // Both strings end on the first post, one loop later.
+  strings.forEach((knots, level) => knots.push({ x, y: HOOKS[level], clip: false }));
+  return { tiles, strings, posts, loop: x / RADIUS - posts[0] };
 }
 
 export interface Bulb {
@@ -138,8 +152,7 @@ export interface Bulb {
   seed: number;
 }
 
-// Draws the wire through its hooks and clips, spaces the bulbs along it clear of the clips, and
-// puts a nail in the wall at every hook.
+// Draws the wire from post to post through its clips, and spaces the bulbs along it clear of the clips.
 export function buildLights(strings: Knot[][]) {
   const bulbs: Bulb[] = [];
   const wires = strings.map((knots, string) => {
@@ -169,14 +182,7 @@ export function buildLights(strings: Knot[][]) {
       return i === knots.length - 2 ? [...steps, point(to.x, i)] : steps;
     });
   });
-  // Every string starts at a hook and peaks at each one; its last knot is the first one again.
-  const nails = strings.flatMap((knots) =>
-    knots
-      .slice(0, -1)
-      .filter((knot) => knot.y === knots[0].y)
-      .map(({ x, y }) => ({ angle: x / RADIUS, y }))
-  );
-  return { bulbs, wires, nails };
+  return { bulbs, wires };
 }
 
 // Returns the index of the tile under a point on the wall, or -1 for a gap.
