@@ -217,6 +217,8 @@ export function createPhotoWall(
   // The pictures of the sky and the shore. The wall waits for them, but not for ever: without them the lake
   // lies under a plain morning sky.
   let scenery: "loading" | "ready" | "missing" = "loading";
+  // Holds the sharp photos back at the start, so they do not slow the scenery down. Previews show meanwhile.
+  let sceneryFirst = true;
   const picture = (src: string) =>
     bitmapLoader.loadAsync(src).then((bitmap) => {
       const texture = new Texture(bitmap as unknown as HTMLImageElement);
@@ -581,7 +583,7 @@ export function createPhotoWall(
   const updateMedia = (index: number, distance: number, margin: number, dt: number) => {
     const { wall: small, full } = media[index];
     if (index === opened || (distance < visibleAngle + margin && Math.abs(speed) < LOAD_SPEED))
-      load(small, photoSrc(photos[index]));
+      if (!sceneryFirst) load(small, photoSrc(photos[index]));
     else if (distance > visibleAngle + RELEASE_MARGIN && tiles[index].open === 0) {
       release(small);
       release(full);
@@ -662,6 +664,8 @@ export function createPhotoWall(
     last = now;
     time += dt;
     if (time > 3 && ms < 200) watchSpeed(ms);
+
+    if (scenery !== "loading" || now - started > 4000) sceneryFirst = false;
 
     // Start the entrance as soon as the inline previews are decoded.
     if ((previews === photos.length && scenery !== "loading") || now - started > 2500) intro = Math.min(1, intro + dt / 2);
