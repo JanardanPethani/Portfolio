@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Room for photo details beside the photo: large screens and phones held sideways.
+   Keep in step with SIDE_BY_SIDE in components/PhotoWall/scene.ts. */
+@custom-variant beside {
+  @media (min-width: 1024px), (min-width: 640px) and (min-aspect-ratio: 7/5) {
+    @slot;
+  }
+}
+
 @theme {
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));

@@ -21,12 +21,15 @@ const MENUS = [
   { title: "Home", path: "/" },
   { title: "Experience", path: "/experience" },
   { title: "Blogs", path: "/blog-list" },
+  { title: "Photos", path: "/photos" },
 ];
 
 const NavBar = () => {
   const { setTheme, resolvedTheme } = useTheme();
   const path = usePathname();
   const [mounted, setMounted] = useState(false);
+  // The photo wall is dark in both themes, so the menu follows and the theme toggle is hidden.
+  const onPhotos = path === "/photos";
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -44,7 +47,9 @@ const NavBar = () => {
                 className={cn(
                   navigationMenuTriggerStyle(),
                   "hover:backdrop-blur-sm",
-                  path === menu.path && "border-b-2 border-primary"
+                  path === menu.path && "border-b-2 border-primary",
+                  onPhotos &&
+                    "border-white bg-transparent text-stone-100 hover:bg-white/15 hover:text-white focus:bg-white/15 focus:text-white"
                 )}
               >
                 {menu.title}
@@ -58,7 +63,7 @@ const NavBar = () => {
         {/* <VisitorCount /> */}
 
         {/* Theme icon toggle */}
-        {mounted && resolvedTheme && (
+        {mounted && resolvedTheme && !onPhotos && (
           <Button
             variant="outline"
             size="icon"
