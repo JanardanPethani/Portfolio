@@ -1,3 +1,4 @@
+// Small shared helpers: class names, reading time and dates.
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -54,4 +55,21 @@ export function formatReadingTime(minutes: number): string {
     return "1 min read";
   }
   return `${minutes} min read`;
+}
+
+/**
+ * Format an ISO date for display. Fixed to UTC so the server and every visitor see the same day.
+ */
+export function formatDate(
+  date: string,
+  options: Intl.DateTimeFormatOptions = {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  }
+): string {
+  return new Date(date).toLocaleDateString("en-US", {
+    ...options,
+    timeZone: "UTC",
+  });
 }

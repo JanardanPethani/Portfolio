@@ -1,78 +1,67 @@
+// One article in the Blogs index. The whole row is the link.
 import React from "react";
-import { Card, CardTitle, CardContent } from "@/components/ui/card";
+import { ArrowRight } from "lucide-react";
+import type { BlogSummary } from "@/lib/blog-index";
+import { cn, formatDate, formatReadingTime } from "@/lib/utils";
 import LinkTransition from "../LinkTransition";
-import { Calendar, ArrowRight } from "lucide-react";
 
 interface BlogCardProps {
-  blog: {
-    slug: string;
-    title: string;
-    publishDate: string;
-    categories: string[];
-    excerpt?: string;
-    thumbnail?: string;
-  };
+  blog: BlogSummary;
+  // The newest article is set larger.
+  lead?: boolean;
 }
 
-const BlogCard: React.FC<BlogCardProps> = ({ blog }) => {
-  // Format the date to a more readable format
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
-  };
-
+const BlogCard: React.FC<BlogCardProps> = ({ blog, lead = false }) => {
   return (
-    <LinkTransition href={`/blog/${blog.slug}`}>
-      <Card className="group relative overflow-hidden bg-card border border-border hover:border-primary transition-all duration-300 h-full flex flex-col">
-        <CardContent className="p-4 md:p-6 flex flex-col h-full relative z-10">
-          {/* Categories */}
-          <div className="flex flex-wrap gap-1.5 md:gap-2 mb-3 md:mb-4">
-            {blog.categories.slice(0, 2).map((category) => (
-              <span
-                key={category}
-                className="bg-primary/10 text-primary px-2 md:px-3 py-1 md:py-1.5 rounded-full text-xs font-semibold border border-primary/20"
-              >
-                {category}
-              </span>
-            ))}
-            {blog.categories.length > 2 && (
-              <span className="bg-muted text-muted-foreground px-2 md:px-3 py-1 md:py-1.5 rounded-full text-xs font-medium">
-                +{blog.categories.length - 2}
-              </span>
+    <li className="border-t border-border transition-opacity duration-200 group-hover/list:opacity-50 hover:!opacity-100 focus-within:!opacity-100">
+      <LinkTransition
+        href={`/blog/${blog.slug}`}
+        className={cn(
+          "group grid gap-x-8 gap-y-2 rounded-sm focus-visible:outline-2 focus-visible:outline-ring md:grid-cols-[8.5rem_1fr_auto]",
+          lead ? "py-10 sm:py-14" : "py-7"
+        )}
+      >
+        {/* Date and length */}
+        <div className="flex gap-x-3 text-sm text-muted-foreground md:flex-col md:pt-1">
+          <time dateTime={blog.publishDate} className="tabular-nums">
+            {formatDate(blog.publishDate, {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+            })}
+          </time>
+          <span>{formatReadingTime(blog.minutes)}</span>
+        </div>
+
+        {/* Title, summary and topics */}
+        <div className="min-w-0">
+          <h2
+            className={cn(
+              "fluid text-balance font-bold leading-tight tracking-tight [overflow-wrap:anywhere]",
+              lead
+                ? "text-[length:clamp(1.875rem,4.6vw,3.75rem)]"
+                : "text-[length:clamp(1.25rem,2vw,1.625rem)]"
             )}
-          </div>
-
-          {/* Title */}
-          <CardTitle className="text-lg md:text-xl font-bold text-card-foreground mb-2 md:mb-3 line-clamp-2 group-hover:text-primary transition-colors duration-300">
+          >
             {blog.title}
-          </CardTitle>
+          </h2>
+          <p
+            className={cn(
+              "fluid mt-2 max-w-prose text-pretty leading-relaxed text-muted-foreground",
+              lead ? "text-lg" : "text-[0.9375rem]"
+            )}
+          >
+            {blog.excerpt}
+          </p>
+          <p className="fluid mt-3 text-sm">{blog.categories.join(", ")}</p>
+        </div>
 
-          {/* Excerpt */}
-          {blog.excerpt && (
-            <p className="text-muted-foreground mb-4 md:mb-6 line-clamp-3 leading-relaxed text-sm md:text-base">
-              {blog.excerpt}
-            </p>
-          )}
-
-          {/* Meta information */}
-          <div className="mt-auto space-y-2 md:space-y-3">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-4 text-xs md:text-sm text-muted-foreground">
-              <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
-                <div className="flex items-center">
-                  <Calendar className="h-3 w-3 md:h-4 md:w-4 mr-1" />
-                  <span>{formatDate(blog.publishDate)}</span>
-                </div>
-              </div>
-              <ArrowRight className="h-3 w-3 md:h-4 md:w-4 self-end md:self-auto group-hover:translate-x-1 transition-transform duration-300" />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    </LinkTransition>
+        <ArrowRight
+          className="hidden size-6 self-center transition-transform duration-200 group-hover:translate-x-2 motion-reduce:transition-none md:block"
+          aria-hidden="true"
+        />
+      </LinkTransition>
+    </li>
   );
 };
 

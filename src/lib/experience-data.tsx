@@ -1,32 +1,54 @@
-// lib/experience-data.ts
+// Work history shown on the Experience page, with a date formatter.
+import { formatDate } from "@/lib/utils";
 
+// Dates are "YYYY-MM".
 export interface Project {
+  id: string;
   name: string;
   role: string;
   link?: string;
-  period: string;
+  start: string;
+  end: string;
+  summary: string;
   description: (React.ReactElement | string)[];
   technologies: string[];
 }
 
 export interface Company {
+  id: string;
   name: string;
-  period: string;
+  start: string;
+  // Left out for the current job.
+  end?: string;
   linkedInLink: string;
   projects: Project[];
 }
 
+// Newest first.
 export const experiences: Company[] = [
   {
+    id: "infocusp",
+    name: "InFocusP",
+    linkedInLink: "https://www.linkedin.com/company/infocusp",
+    start: "2025-08",
+    projects: [],
+  },
+  {
+    id: "la-net-team",
     name: "La Net Team Software Solution Pvt Ltd.",
     linkedInLink: "https://www.linkedin.com/company/lanetteamsurat",
-    period: "Dec, 2020 - July, 2025",
+    start: "2020-12",
+    end: "2025-07",
     projects: [
       {
+        id: "nice-actimize",
         name: "NICE Actimize",
         link: "https://www.niceactimize.com/",
         role: "Full Stack Developer",
-        period: "January 2024 – July 2025",
+        start: "2024-01",
+        end: "2025-07",
+        summary:
+          "Customer scheduling, a KYC form builder and an AI chat interface, plus an npm component library shared by several internal apps.",
         description: [
           "Developing a customer schedule page using React, React Hook Form, TypeScript, RTK Query, MUI, Luxon, and Redux Toolkit, enabling efficient schedule management for users.",
           "Creating a dynamic KYC form builder with the same tech stack, allowing users to customize KYC forms and improving data collection and validation.",
@@ -52,21 +74,25 @@ export const experiences: Company[] = [
         ],
       },
       {
+        id: "agentzy",
         name: "Agentzy",
         link: "https://www.agentzy.com/",
         role: "Full Stack Developer",
-        period: "September 2024 – November 2024",
+        start: "2024-09",
+        end: "2024-11",
+        summary:
+          "Product, user and brand management pages. Page load went from 3s to about 500ms.",
         description: [
-          "Implement Product performance, User management, Brand management pages using Amplify Graphql client for data fetching and React HighChart",
-          "Optimize page load from 3s to ~500ms using Zustand, React-query instead React context.",
-          "Reduce chunks size by using Nextjs dynamic imports.",
-          "Create graphql schemas and different relations between them",
+          "Implement Product performance, User management, Brand management pages using Amplify GraphQL client for data fetching and React Highcharts",
+          "Optimize page load from 3s to ~500ms using Zustand, React Query instead of React context.",
+          "Reduce chunk size by using Next.js dynamic imports.",
+          "Create GraphQL schemas and different relations between them",
         ],
         technologies: [
-          "NextJs",
+          "Next.js",
           "Zustand",
-          "React-query",
-          "React HighCharts",
+          "React Query",
+          "React Highcharts",
           "Amplify",
           "Lambda",
           "DynamoDB",
@@ -76,16 +102,20 @@ export const experiences: Company[] = [
         ],
       },
       {
+        id: "makemyvity",
         name: "MakeMyVity",
         link: "https://makemyvity.com",
         role: "Full Stack Developer",
-        period: "June 2023 – January 2024",
+        start: "2023-06",
+        end: "2024-01",
+        summary:
+          "An event poster maker on the Canvas API, photo albums for parents, a blog and attendance reports.",
         description: [
           "Developed a web application using React and JavaScript Canvas API to enable users to create event posters dynamically based on input values from a form and various theme options.",
           "Revamped the entire user interface of the web app according to new designs provided in Figma, utilizing Material-UI for seamless integration and improved user experience.",
           "Implemented a photo module allowing parents to upload and manage their child's photos, create albums, add comments, and engage with content through likes.",
-          "Created a dynamic blog application using Next.js for the frontend, Node.js for the backend, and Fire store for database management, enabling real-time content updates and efficient data handling.",
-          `Designed and implemented a page and corresponding APIs for an attendance module, facilitating the generation of comprehensive attendance reports based on eacher-led classes and specified timeframes.`,
+          "Created a dynamic blog application using Next.js for the frontend, Node.js for the backend, and Firestore for database management, enabling real-time content updates and efficient data handling.",
+          `Designed and implemented a page and corresponding APIs for an attendance module, facilitating the generation of comprehensive attendance reports based on teacher-led classes and specified timeframes.`,
           `Collaborated with team members on developing a Canva clone application, contributing to features and functionality enhancements for a versatile graphic design platform.`,
         ],
         technologies: [
@@ -93,14 +123,18 @@ export const experiences: Company[] = [
           "MUI",
           "Node.js",
           "TypeScript",
-          "NextJS",
+          "Next.js",
           "GCP",
         ],
       },
       {
+        id: "buyfive",
         name: "BuyFive",
         role: "Full Stack Developer",
-        period: "December 2020 – June 2023",
+        start: "2020-12",
+        end: "2023-06",
+        summary:
+          "The React front end, the PostgreSQL database design, and AWS infrastructure managed with Terraform.",
         description: [
           `Developed the front-end of the project using React and Redux and integrated it with the backend to create a seamless user experience.`,
           "Worked with the back-end developer to design and implement the project's database structure using PostgreSQL and SQL Alchemy, ensuring data integrity and efficient querying.",
@@ -111,7 +145,7 @@ export const experiences: Company[] = [
         technologies: [
           "React",
           "Redux",
-          "Typescript",
+          "TypeScript",
           "Python",
           "PostgreSQL",
           "AWS",
@@ -119,10 +153,11 @@ export const experiences: Company[] = [
       },
     ],
   },
-  {
-    name: "InFocusP",
-    linkedInLink: "https://www.linkedin.com/company/infocusp",
-    period: "August 2025 – Present",
-    projects: [],
-  },
 ];
+
+// "2024-01" and "2025-07" become "Jan 2024 – Jul 2025".
+export const formatPeriod = (start: string, end?: string) => {
+  const format = (date: string) =>
+    formatDate(`${date}-01`, { month: "short", year: "numeric" });
+  return `${format(start)} – ${end ? format(end) : "Present"}`;
+};

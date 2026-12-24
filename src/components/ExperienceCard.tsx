@@ -1,75 +1,58 @@
-// components/ExperienceCard.tsx
-import { motion } from "framer-motion";
-import { Project } from "@/lib/experience-data";
-import { SquareArrowOutUpRight } from "lucide-react";
+// One project on the Experience page: what it was in a sentence, with the full list a click away.
+import { ArrowUpRight, Plus } from "lucide-react";
+import { formatPeriod, type Project } from "@/lib/experience-data";
 
 export const ExperienceCard = ({ project }: { project: Project }) => {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.3 }}
-      className="group"
+    <article
+      id={project.id}
+      className="scroll-mt-6 border-t border-border py-8 first:border-t-0 lg:first:pt-0"
     >
-      <div className="relative h-full p-6 rounded-lg border border-border bg-card hover:border-primary/50 transition-all duration-200 overflow-hidden">
-        {/* Project Header */}
-        <div className="mb-4">
-          <div className="flex items-start justify-between gap-3 mb-2">
-            <h3 className="text-lg font-semibold text-card-foreground leading-tight break-words flex-1 min-w-0">
-              {project.name}
-            </h3>
-            {project.link && (
-              <a
-                target="_blank"
-                href={project.link}
-                rel="noopener noreferrer"
-                className="text-muted-foreground hover:text-primary transition-colors flex-shrink-0 mt-0.5"
-              >
-                <SquareArrowOutUpRight className="h-4 w-4" />
-              </a>
-            )}
-          </div>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground flex-wrap">
-            <span className="font-medium break-words">{project.role}</span>
-            <span className="hidden md:inline-block mx-1">|</span>
-            <span className="break-words">{project.period}</span>
-          </div>
-        </div>
+      {/* Name, dates and link */}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h3 className="fluid text-[length:clamp(1.5rem,2.4vw,2.25rem)] font-bold leading-tight tracking-tight">
+          {project.name}
+        </h3>
+        {project.link && (
+          <a
+            href={project.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-6 items-center gap-1 rounded-sm text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            Visit <span className="sr-only">{project.name}</span> website
+            <ArrowUpRight className="size-4" aria-hidden="true" />
+          </a>
+        )}
+      </div>
+      <p className="fluid mt-1 text-sm text-muted-foreground">
+        {project.role}, {formatPeriod(project.start, project.end)}
+      </p>
 
-        {/* Description */}
-        <ul className="space-y-2 mb-4">
-          {project.description.map((desc, i) => (
-            <motion.li
-              key={i}
-              initial={{ opacity: 0, x: -10 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.1 }}
-              className="text-sm text-muted-foreground leading-relaxed flex items-start gap-2"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-primary mt-2 flex-shrink-0" />
-              <span className="break-words hyphens-auto">{desc}</span>
-            </motion.li>
+      {/* Summary and tools */}
+      <p className="fluid mt-4 max-w-prose text-pretty text-lg leading-relaxed">
+        {project.summary}
+      </p>
+      <p className="fluid mt-3 max-w-prose text-sm leading-relaxed text-muted-foreground">
+        <span className="sr-only">Built with </span>
+        {project.technologies.join(", ")}
+      </p>
+
+      {/* Full list of work */}
+      <details className="group mt-4">
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          <Plus
+            className="size-4 transition-transform group-open:rotate-45 motion-reduce:transition-none"
+            aria-hidden="true"
+          />
+          What I did<span className="sr-only"> on {project.name}</span>
+        </summary>
+        <ul className="mt-2 max-w-prose list-disc space-y-2 pl-5 text-[0.9375rem] leading-relaxed marker:text-muted-foreground">
+          {project.description.map((item, i) => (
+            <li key={i}>{item}</li>
           ))}
         </ul>
-
-        {/* Technologies */}
-        <div className="flex flex-wrap gap-2">
-          {project.technologies.map((tech, i) => (
-            <motion.span
-              key={i}
-              initial={{ opacity: 0, scale: 0.8 }}
-              whileInView={{ opacity: 1, scale: 1 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.05 }}
-              className="px-2.5 py-1 text-xs font-medium rounded-full bg-primary/10 text-primary border border-primary/20"
-            >
-              {tech}
-            </motion.span>
-          ))}
-        </div>
-      </div>
-    </motion.div>
+      </details>
+    </article>
   );
 };
