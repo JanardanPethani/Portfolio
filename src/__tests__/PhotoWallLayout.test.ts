@@ -1,15 +1,17 @@
 // Tests for the photo wall geometry: placement, hit testing and turning.
 import { describe, expect, it } from "vitest";
 import {
+  BORDER,
   buildLights,
   buildTiles,
+  DROP,
   hitTile,
   RADIUS,
   wrapAngle,
 } from "@/components/PhotoWall/layout";
 import { photos } from "@/lib/photos-data";
 
-const { tiles, loop } = buildTiles(photos);
+const { tiles, strings, loop } = buildTiles(photos);
 
 describe("photo wall layout", () => {
   it("hangs every photo once, on a loop longer than the visible arc", () => {
@@ -31,7 +33,8 @@ describe("photo wall layout", () => {
 
   it("keeps each photo's proportions and stays above the floor", () => {
     tiles.forEach((t, i) => {
-      expect(t.width / t.height).toBeCloseTo(photos[i].width / photos[i].height);
+      const aspect = (t.width - 2 * BORDER) / (t.height - 2 * BORDER);
+      expect(aspect).toBeCloseTo(photos[i].width / photos[i].height);
       expect(t.y - t.height / 2).toBeGreaterThan(0);
     });
   });
@@ -51,9 +54,29 @@ describe("photo wall layout", () => {
     expect(hitTile(tiles, loop, 0, -1)).toBe(-1);
   });
 
-  it("hangs seamless light strings around the room, above the floor", () => {
-    const { bulbs, wires } = buildLights(tiles);
+  it("clips every print to its own string", () => {
+    tiles.forEach((t) => {
+      const pivot = t.y + t.height / 2 + DROP;
+      t.clips.forEach((dx) => {
+        const x = t.angle * RADIUS + dx * Math.cos(t.tilt);
+        const y = pivot + dx * Math.sin(t.tilt);
+        const held = strings.some((knots) =>
+          knots.some((k) => k.clip && Math.abs(k.x - x) < 1e-6 && Math.abs(k.y - y) < 1e-6)
+        );
+        expect(held).toBe(true);
+      });
+    });
+    const clips = strings.flat().filter((knot) => knot.clip);
+    expect(clips).toHaveLength(tiles.reduce((sum, t) => sum + t.clips.length, 0));
+  });
+
+  it("strings seamless lights around the loop, above the floor and clear of the clips", () => {
+    const { bulbs, wires, nails } = buildLights(strings);
     expect(wires).toHaveLength(4);
+    // Nails sit at the peaks: nothing on a string hangs above them.
+    const top = Math.max(...strings.flat().map((knot) => knot.y));
+    expect(Math.max(...nails.map((nail) => nail.y))).toBe(top);
+    expect(nails.length).toBeGreaterThan(strings.length);
     bulbs.forEach((bulb) => {
       expect(bulb.y).toBeGreaterThan(0.1);
       expect(bulb.seed).toBeGreaterThanOrEqual(0);
@@ -61,8 +84,12 @@ describe("photo wall layout", () => {
     });
     wires.forEach((wire) => {
       const last = wire[wire.length - 1];
-      expect(wrapAngle(last.angle - wire[0].angle)).toBeCloseTo(0);
+      expect(last.angle - wire[0].angle).toBeCloseTo(loop);
       expect(last.y).toBeCloseTo(wire[0].y);
     });
+    // Every string runs left to right, so no bulb or clip ends up out of order.
+    strings.forEach((knots) =>
+      knots.slice(1).forEach((knot, i) => expect(knot.x).toBeGreaterThan(knots[i].x))
+    );
   });
 });

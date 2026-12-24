@@ -20,9 +20,23 @@ const noise = /* glsl */ `
   }
 `;
 
-// Curves a photo onto the wall, bends it with speed, and morphs it flat in front of the viewer.
+// Turns an angle on the wall into the nearest copy in front of the viewer, for a wall that is
+// longer than one trip around the room.
+const wrap = /* glsl */ `
+  uniform float uRotation, uLoop;
+  float facing(float angle) {
+    float a = angle + uRotation;
+    return a - uLoop * floor(a / uLoop + 0.5);
+  }
+  // Anything further round than this is behind the viewer; sending it here hides it.
+  const float BEHIND = 2.4;
+  const vec4 HIDDEN = vec4(2.0, 2.0, 2.0, 1.0);
+`;
+
+// Hangs a print from its string: it turns around the clip, trails behind when the wall moves and
+// lifts from the bottom, then morphs flat in front of the viewer.
 export const photoVertex = /* glsl */ `
-  uniform float uAngle, uY, uRadius, uVelocity, uLift, uIntro;
+  uniform float uAngle, uY, uRadius, uVelocity, uLift, uIntro, uTurn, uDrop;
   uniform vec2 uSize;
   uniform vec4 uCorners;
   uniform vec3 uOpenCenter, uOpenRight, uOpenUp;
@@ -31,37 +45,112 @@ export const photoVertex = /* glsl */ `
 
   void main() {
     vUv = uv;
-    vec2 p = position.xy;
-    float billow = sin(uv.y * 3.14159);
-    float angle = uAngle + p.x * uSize.x / uRadius - uVelocity * 0.055 * billow;
-    float r = uRadius - uLift - abs(uVelocity) * 0.75 * billow - (1.0 - uIntro) * 3.0;
-    vec3 wall = vec3(sin(angle) * r, uY + p.y * uSize.y, -cos(angle) * r);
-    vec3 open = uOpenCenter + uOpenRight * p.x + uOpenUp * p.y;
+    float hang = 1.0 - uv.y;
+    vec2 pivot = vec2(0.0, uSize.y * 0.5 + uDrop);
+    vec2 p = position.xy * uSize - pivot;
+    float s = sin(uTurn), c = cos(uTurn);
+    p = vec2(p.x * c - p.y * s, p.x * s + p.y * c) + pivot;
+    float angle = uAngle + p.x / uRadius - uVelocity * 0.016 * hang * hang;
+    float r = uRadius - uLift * hang - abs(uVelocity) * 0.55 * hang * hang - (1.0 - uIntro) * 3.0;
+    vec3 wall = vec3(sin(angle) * r, uY + p.y, -cos(angle) * r);
+    vec3 open = uOpenCenter + uOpenRight * position.x + uOpenUp * position.y;
     vOpen = mix(mix(uCorners.x, uCorners.y, uv.x), mix(uCorners.z, uCorners.w, uv.x), uv.y);
     gl_Position = projectionMatrix * viewMatrix * vec4(mix(wall, open, vOpen), 1.0);
   }
 `;
 
-// Draws the photo with rounded corners and a colour split at speed, sharpening as larger copies load.
+// Draws the photo inside a white paper edge that slides away as it opens, with a colour split at
+// speed, sharpening as larger copies load.
 export const photoFragment = /* glsl */ `
   uniform sampler2D uBlur, uMap, uMapFull;
-  uniform float uReady, uFull, uDim, uVelocity, uIntro;
+  uniform float uReady, uFull, uDim, uVelocity, uIntro, uBorder;
   uniform vec2 uSize;
   varying vec2 vUv;
   varying float vOpen;
 
   float edge(vec2 uv) {
-    vec2 q = abs(uv - 0.5) * uSize - uSize * 0.5 + 0.045;
-    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.045;
+    float corner = mix(0.018, 0.045, vOpen);
+    vec2 q = abs(uv - 0.5) * uSize - uSize * 0.5 + corner;
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
     return 1.0 - smoothstep(-fwidth(d), 0.0, d);
   }
 
   void main() {
+    // The photo itself, inside the paper edge.
+    vec2 inner = uSize - 2.0 * uBorder * (1.0 - vOpen);
+    vec2 uv = (vUv - 0.5) * uSize / inner + 0.5;
     vec2 split = vec2(uVelocity * 0.014 * (1.0 - vOpen), 0.0);
-    vec3 small = vec3(texture2D(uMap, vUv + split).r, texture2D(uMap, vUv).g, texture2D(uMap, vUv - split).b);
-    vec3 photo = mix(texture2D(uBlur, vUv).rgb, small, uReady);
-    photo = mix(photo, texture2D(uMapFull, vUv).rgb, uFull);
-    gl_FragColor = vec4(photo * uDim, edge(vUv) * uIntro);
+    vec3 small = vec3(texture2D(uMap, uv + split).r, texture2D(uMap, uv).g, texture2D(uMap, uv - split).b);
+    vec3 photo = mix(texture2D(uBlur, uv).rgb, small, uReady);
+    photo = mix(photo, texture2D(uMapFull, uv).rgb, uFull);
+
+    // Warm white paper, brightest at the top where the bulbs are.
+    vec2 q = (abs(uv - 0.5) - 0.5) * inner;
+    float d = max(q.x, q.y);
+    float paper = smoothstep(-fwidth(d), 0.0, d) * (1.0 - smoothstep(0.9, 1.0, vOpen));
+    vec3 light = mix(vec3(0.40, 0.37, 0.33), vec3(0.78, 0.66, 0.50), pow(vUv.y, 3.0));
+    gl_FragColor = vec4(mix(photo, light, paper) * uDim, edge(vUv) * uIntro);
+    #include <colorspace_fragment>
+  }
+`;
+
+// Places a clothespin where the string meets its photo, turning with the photo.
+export const clipVertex = /* glsl */ `
+  uniform float uRadius;
+  attribute vec3 hang, state;
+  varying vec2 vPos;
+  varying float vDim, vIntro, vSeed;
+  ${wrap}
+  void main() {
+    // A little larger than the clip, to leave room for its shadow.
+    vPos = position.xy * vec2(0.3, 0.62);
+    vDim = state.y;
+    vIntro = state.z;
+    vSeed = fract(hang.x * 7.31 + hang.z);
+    vec2 p = vec2(hang.z, -0.075) + vPos;
+    float s = sin(state.x), c = cos(state.x);
+    p = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+    float middle = facing(hang.x);
+    float angle = middle + p.x / uRadius;
+    float r = uRadius - 0.03 - (1.0 - vIntro) * 3.0;
+    gl_Position = abs(middle) > BEHIND
+      ? HIDDEN
+      : projectionMatrix * viewMatrix * vec4(sin(angle) * r, hang.y + p.y, -cos(angle) * r, 1.0);
+  }
+`;
+
+// A mini wooden clothespin seen from the front: tapered wood, a steel spring and a soft shadow.
+export const clipFragment = /* glsl */ `
+  varying vec2 vPos;
+  varying float vDim, vIntro, vSeed;
+
+  float box(vec2 p, vec2 size, float corner) {
+    vec2 q = abs(p) - size + corner;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
+  }
+
+  void main() {
+    // Narrower at the handle, wider at the jaws.
+    vec2 size = vec2(mix(0.058, 0.046, smoothstep(-0.2, 0.2, vPos.y)), 0.2);
+    float wood = box(vPos, size, 0.014);
+    float spring = box(vPos - vec2(0.0, 0.03), vec2(0.066, 0.013), 0.012);
+    float soft = fwidth(vPos.y);
+
+    // Wood: round across its width, with faint grain, dark at the groove below the spring.
+    float across = vPos.x / size.x;
+    float grain = 0.93 + 0.07 * sin(vPos.x * 320.0 + sin(vPos.y * 24.0 + vSeed * 30.0) * 1.6);
+    vec3 color = mix(vec3(0.62, 0.36, 0.16), vec3(0.74, 0.47, 0.23), vSeed) * grain;
+    color *= 1.0 - 0.55 * across * across;
+    color *= 1.0 - 0.5 * smoothstep(0.035, 0.0, abs(vPos.y - 0.002));
+    color *= mix(0.72, 1.12, smoothstep(-0.2, 0.12, vPos.y));
+    float steel = 1.0 - smoothstep(-soft, 0.0, spring);
+    color = mix(color, vec3(0.62, 0.58, 0.52) * (0.5 + 0.5 * smoothstep(0.012, -0.012, abs(vPos.y - 0.034) - 0.004)), steel);
+
+    // Shadow on the photo, down and to the side of the clip.
+    float shape = max(1.0 - smoothstep(-soft, 0.0, wood), steel);
+    float shadow = 0.5 * (1.0 - smoothstep(-0.02, 0.05, box(vPos - vec2(0.018, -0.03), size, 0.014)));
+    float alpha = max(shape, shadow);
+    gl_FragColor = vec4(color * shape / max(alpha, 1e-3) * vDim, alpha * vIntro);
     #include <colorspace_fragment>
   }
 `;
@@ -102,22 +191,20 @@ export const glowFragment = /* glsl */ `
   }
 `;
 
-// Places a fairy light on the wall as a camera-facing square, swinging a little as the wall turns.
+// Places a fairy light on its string as a camera-facing square.
 export const bulbVertex = /* glsl */ `
-  uniform float uRadius, uRotation, uVelocity, uSpread;
+  uniform float uRadius, uSpread;
   attribute vec3 bulb;
   varying vec2 vPos;
-  varying float vSeed, vAngle;
-
+  varying float vSeed;
+  ${wrap}
   void main() {
     vPos = position.xy * 2.0;
     vSeed = bulb.z;
-    vAngle = bulb.x;
-    float angle = bulb.x + uRotation - uVelocity * 0.02 * (0.5 + bulb.z);
-    float r = uRadius + 0.1;
-    vec4 view = viewMatrix * vec4(sin(angle) * r, bulb.y - 0.05, -cos(angle) * r, 1.0);
+    float angle = facing(bulb.x);
+    vec4 view = viewMatrix * vec4(sin(angle) * uRadius, bulb.y - (bulb.z < 0.0 ? 0.0 : 0.03), -cos(angle) * uRadius, 1.0);
     view.xy += position.xy * uSpread;
-    gl_Position = projectionMatrix * view;
+    gl_Position = abs(angle) > BEHIND ? HIDDEN : projectionMatrix * view;
   }
 `;
 
@@ -125,10 +212,18 @@ export const bulbVertex = /* glsl */ `
 export const bulbFragment = /* glsl */ `
   uniform float uTime, uDim, uIntro;
   varying vec2 vPos;
-  varying float vSeed, vAngle;
+  varying float vSeed;
 
   void main() {
     float d = length(vPos);
+    // A brass nail holding the string: a small dome with one highlight.
+    if (vSeed < 0.0) {
+      float dome = smoothstep(0.105, 0.075, d);
+      float shine = smoothstep(0.07, 0.0, length(vPos - vec2(-0.025, 0.035)));
+      gl_FragColor = vec4((vec3(0.3, 0.17, 0.07) + vec3(0.5, 0.4, 0.25) * shine) * dome * uDim * uIntro, 1.0);
+      #include <colorspace_fragment>
+      return;
+    }
     float core = smoothstep(0.11, 0.045, d);
     float halo = pow(max(1.0 - d, 0.0), 3.0);
     float twinkle = 0.72 + 0.28 * sin(uTime * (0.7 + vSeed * 1.6) + vSeed * 40.0);
@@ -142,19 +237,22 @@ export const bulbFragment = /* glsl */ `
 
 // Runs the wire along the same curve as the bulbs.
 export const wireVertex = /* glsl */ `
-  uniform float uRadius, uRotation, uVelocity;
+  uniform float uRadius;
+  ${wrap}
   void main() {
-    float angle = position.x + uRotation - uVelocity * 0.02;
-    float r = uRadius + 0.1;
-    gl_Position = projectionMatrix * viewMatrix * vec4(sin(angle) * r, position.y, -cos(angle) * r, 1.0);
+    float middle = facing(position.z);
+    float angle = middle + position.x - position.z;
+    gl_Position = abs(middle) > BEHIND
+      ? HIDDEN
+      : projectionMatrix * viewMatrix * vec4(sin(angle) * uRadius, position.y, -cos(angle) * uRadius, 1.0);
   }
 `;
 
-// Dark copper wire, just visible against the wall.
+// Copper wire, lit by its own bulbs.
 export const wireFragment = /* glsl */ `
   uniform float uDim, uIntro;
   void main() {
-    gl_FragColor = vec4(vec3(0.05, 0.026, 0.012) * uDim * uIntro, 1.0);
+    gl_FragColor = vec4(vec3(0.2, 0.11, 0.055) * uDim * uIntro, 1.0);
     #include <colorspace_fragment>
   }
 `;

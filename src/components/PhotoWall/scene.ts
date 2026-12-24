@@ -21,8 +21,11 @@ import {
 } from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { photoFullSrc, photoSrc, type Photo } from "@/lib/photos-data";
+import { createClips } from "./clips";
 import {
+  BORDER,
   buildTiles,
+  DROP,
   hitTile,
   RADIUS,
   wrapAngle,
@@ -42,7 +45,7 @@ import {
 } from "./shaders";
 
 // Camera placement and motion feel.
-const CAMERA = { y: 2.5, z: 3.9, lookY: 3.05, fov: 52 };
+const CAMERA = { y: 2.5, z: 3.9, lookY: 3.3, fov: 52 };
 const OPEN_DISTANCE = 2.4;
 const OPEN_SECONDS = 1.05;
 const GLOW_MARGIN = 1.1;
@@ -80,6 +83,10 @@ interface TileView extends Tile {
   dim: number;
   open: number;
   delay: number;
+  // Swing around the clip, its speed, and how heavy the print feels.
+  swing: number;
+  swingSpeed: number;
+  weight: number;
 }
 
 // Frame-rate independent easing towards a target.
@@ -213,9 +220,15 @@ export function createPhotoWall(
     target.state = "idle";
   };
 
-  // Uniforms every tile shares.
+  const { tiles: layout, strings, loop } = buildTiles(photos);
+
+  // Uniforms every tile, string and clip shares.
   const shared = {
     uRadius: { value: RADIUS },
+    uRotation: { value: 0 },
+    uLoop: { value: loop },
+    uDrop: { value: DROP },
+    uBorder: { value: BORDER },
     uVelocity: { value: 0 },
     uOpenCenter: { value: new Vector3() },
     uMargin: { value: GLOW_MARGIN },
@@ -225,7 +238,6 @@ export function createPhotoWall(
   // Photo tiles and their glow.
   const photoGeometry = new PlaneGeometry(1, 1, 20, 16);
   const glowGeometry = new PlaneGeometry(1, 1, 16, 1);
-  const { tiles: layout, loop } = buildTiles(photos);
   const tiles: TileView[] = layout.map((tile, i) => {
     const { blur, wall: small, full } = media[i];
     const own = {
@@ -250,6 +262,7 @@ export function createPhotoWall(
           uFull: full.shown,
           uDim: { value: 1 },
           uLift: { value: 0 },
+          uTurn: { value: tile.tilt },
           uCorners: { value: new Vector4() },
           uOpenRight: { value: new Vector3() },
           uOpenUp: { value: new Vector3() },
@@ -271,12 +284,16 @@ export function createPhotoWall(
     mesh.renderOrder = 2;
     glow.renderOrder = 1;
     scene.add(glow, mesh);
-    return { ...tile, mesh, glow, lift: 0, dim: 1, open: 0, delay: Math.random() };
+    return {
+      ...tile, mesh, glow, lift: 0, dim: 1, open: 0, delay: Math.random(),
+      swing: 0, swingSpeed: 0, weight: 0.8 + Math.random() * 0.5,
+    };
   });
 
-  // Fairy lights strung between the rows.
-  const lights = createLights(tiles, shared);
-  scene.add(lights.group);
+  // Fairy lights that carry the photos, and the clips that hold them.
+  const lights = createLights(strings, shared);
+  const clips = createClips(layout, shared);
+  scene.add(lights.group, clips.mesh);
 
   // Motion and interaction state. The wall starts turned away and swings into place.
   let rotation = -1.5;
@@ -484,6 +501,16 @@ export function createPhotoWall(
     if (full.state === "ready") full.shown.value = damp(full.shown.value, 1, 6, dt);
   };
 
+  // Swings a print around its clip: it trails behind the moving wall, overshoots and settles, and
+  // stirs a little at rest. Two clips hold a print level, so that one only lifts.
+  const updateSwing = (tile: TileView, dt: number) => {
+    if (tile.clips.length > 1) return;
+    const breeze = Math.sin(time * 0.9 * tile.weight + tile.delay * 40) * 0.009;
+    const pull = (breeze - velocity * 0.1 - tile.swing) * 38 * tile.weight;
+    tile.swingSpeed += (pull - tile.swingSpeed * 3) * dt;
+    tile.swing = clamp(tile.swing + tile.swingSpeed * dt, -0.14, 0.14);
+  };
+
   // Advances one tile's lift, dimming, entrance and open morph.
   const updateTile = (tile: TileView, index: number, dt: number, box: { w: number; h: number }) => {
     const isOpen = index === opened;
@@ -492,7 +519,8 @@ export function createPhotoWall(
     if (intro < 1) updateMedia(index, Math.abs(wrapAngle(tile.angle + targetRotation, loop)), 0, dt);
     else updateMedia(index, Math.abs(away), LOAD_MARGIN, dt);
     tile.open = clamp(tile.open + (isOpen ? dt : -dt) / OPEN_SECONDS, 0, 1);
-    tile.lift = damp(tile.lift, index === hovered ? 0.45 : 0, 9, dt);
+    tile.lift = damp(tile.lift, index === hovered ? 0.7 : 0, 9, dt);
+    updateSwing(tile, dt);
     const dimTo = isOpen ? 1 : opened >= 0 ? 0.02 : hovered >= 0 && index !== hovered ? 0.4 : 1;
     tile.dim = damp(tile.dim, dimTo, 6, dt);
     tile.mesh.visible = tile.glow.visible = Math.abs(away) < visibleAngle || tile.open > 0;
@@ -502,7 +530,8 @@ export function createPhotoWall(
     u.uAngle.value = away;
     u.uDim.value = tile.dim;
     tile.glow.material.uniforms.uDim.value = isOpen ? 0.05 : tile.dim;
-    u.uLift.value = tile.lift;
+    u.uLift.value = tile.lift + 0.03 + Math.sin(time * 0.7 * tile.weight + tile.delay * 25) * 0.03;
+    u.uTurn.value = tile.tilt + tile.swing;
     u.uIntro.value = easeOut(clamp(intro * 1.6 - Math.abs(away) * 0.35 - tile.row * 0.12, 0, 1));
     const flying = tile.open > 0;
     tile.mesh.renderOrder = flying ? 10 + tile.open : 2;
@@ -517,9 +546,12 @@ export function createPhotoWall(
       return easeInOut(clamp(tile.open * 1.35 - wait, 0, 1));
     };
     u.uCorners.value.set(corner(0), corner(1), corner(2), corner(3));
-    const scale = Math.min(box.w / tile.width, box.h / tile.height);
-    u.uOpenRight.value.copy(right).multiplyScalar(tile.width * scale);
-    u.uOpenUp.value.copy(up).multiplyScalar(tile.height * scale);
+    // Opened, the photo fills the frame without its paper edge.
+    const photoWidth = tile.width - 2 * BORDER;
+    const photoHeight = tile.height - 2 * BORDER;
+    const scale = Math.min(box.w / photoWidth, box.h / photoHeight);
+    u.uOpenRight.value.copy(right).multiplyScalar(photoWidth * scale);
+    u.uOpenUp.value.copy(up).multiplyScalar(photoHeight * scale);
   };
 
   // Lowers the resolution if the device cannot keep up.
@@ -568,8 +600,14 @@ export function createPhotoWall(
     const box = updateOpenTarget();
     tiles.forEach((tile, i) => updateTile(tile, i, dt, box));
     wall.material.uniforms.uRotation.value = rotation;
+    shared.uRotation.value = rotation;
+    // Clips stay on the string and wait in the dark while their photo is open.
+    clips.update((photo) => ({
+      turn: tiles[photo].tilt + tiles[photo].swing,
+      dim: photo === opened ? 0.02 : tiles[photo].dim,
+      intro: tiles[photo].mesh.material.uniforms.uIntro.value,
+    }));
     // The lights come on as the photos land, and dim while one is open.
-    lights.uniforms.uRotation.value = rotation;
     lights.uniforms.uTime.value = time;
     lights.uniforms.uIntro.value = intro;
     lights.uniforms.uDim.value = damp(lights.uniforms.uDim.value, opened >= 0 ? 0.12 : 1, 5, dt);
@@ -621,6 +659,7 @@ export function createPhotoWall(
       });
       [photoGeometry, glowGeometry, wall.geometry, floor.geometry, film.geometry].forEach((g) => g.dispose());
       lights.dispose();
+      clips.dispose();
       wall.material.dispose();
       film.material.dispose();
       floor.dispose();
