@@ -1,7 +1,7 @@
 import TitleSection from "@/components/Blog/TitleSection";
 import SubTitle from "@/components/Blog/SubTitle";
 import DetailSection from "@/components/Blog/DetailSection";
-import CodeSection from "@/components/Blog/CodeSectionDynamic";
+import CodeSection from "@/components/Blog/CodeSection";
 import ImageSection from "@/components/Blog/ImageSection";
 import {
   Table,

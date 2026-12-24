@@ -9,9 +9,15 @@ interface BlogCardProps {
   blog: BlogSummary;
   // The newest article is set larger.
   lead?: boolean;
+  // Level of the title, to follow the headings around the list.
+  heading?: "h2" | "h3";
 }
 
-const BlogCard: React.FC<BlogCardProps> = ({ blog, lead = false }) => {
+const BlogCard: React.FC<BlogCardProps> = ({
+  blog,
+  lead = false,
+  heading: Heading = "h2",
+}) => {
   return (
     <li className="border-t border-border transition-opacity duration-200 group-hover/list:opacity-50 hover:!opacity-100 focus-within:!opacity-100">
       <LinkTransition
@@ -35,16 +41,18 @@ const BlogCard: React.FC<BlogCardProps> = ({ blog, lead = false }) => {
 
         {/* Title, summary and topics */}
         <div className="min-w-0">
-          <h2
+          <Heading
             className={cn(
-              "fluid text-balance font-bold leading-tight tracking-tight [overflow-wrap:anywhere]",
+              "fluid text-balance font-bold tracking-tight [overflow-wrap:anywhere]",
               lead
                 ? "text-[length:clamp(1.875rem,4.6vw,3.75rem)]"
-                : "text-[length:clamp(1.25rem,2vw,1.625rem)]"
+                : "text-[length:clamp(1.25rem,2vw,1.625rem)]",
+              // After the size, which would otherwise cancel it.
+              "leading-tight"
             )}
           >
             {blog.title}
-          </h2>
+          </Heading>
           <p
             className={cn(
               "fluid mt-2 max-w-prose text-pretty leading-relaxed text-muted-foreground",

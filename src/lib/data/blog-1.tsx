@@ -1,6 +1,6 @@
 import TitleSection from "@/components/Blog/TitleSection";
 import DetailSection from "@/components/Blog/DetailSection";
-import CodeSection from "@/components/Blog/CodeSectionDynamic";
+import CodeSection from "@/components/Blog/CodeSection";
 
 export const blog = {
   slug: "google-analytics-data-api-nextjs",
@@ -231,10 +231,10 @@ export default function VisitorCount() {
 
         <TitleSection>Best Practices</TitleSection>
         <DetailSection>
-          <h6>
+          <p>
             When implementing Google Analytics Data API in a Next.js
             application, consider these best practices:
-          </h6>
+          </p>
           <ul className="list-disc list-inside ml-4">
             <li>Use environment variables for sensitive credentials</li>
             <li>Implement server-side data fetching for better security</li>

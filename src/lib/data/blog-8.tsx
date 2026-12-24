@@ -1,6 +1,6 @@
 import TitleSection from "@/components/Blog/TitleSection";
 import DetailSection from "@/components/Blog/DetailSection";
-import CodeSection from "@/components/Blog/CodeSectionDynamic";
+import CodeSection from "@/components/Blog/CodeSection";
 
 export const blog = {
   slug: "jest-testing-es-modules",

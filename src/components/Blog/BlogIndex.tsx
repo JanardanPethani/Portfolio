@@ -11,25 +11,8 @@ import {
   sharedTopics,
 } from "@/lib/blog-index";
 import { useBlogFilter } from "@/lib/use-blog-filter";
-import BlogCard from "./BlogCard";
+import BlogRows from "./BlogRows";
 import CategoryFilter from "./CategoryFilter";
-
-// Plain list, also shown before the filters are ready so the articles are in the page's HTML.
-export function BlogRows({
-  blogs,
-  filtered = false,
-}: {
-  blogs: BlogSummary[];
-  filtered?: boolean;
-}) {
-  return (
-    <ul className="group/list border-b border-border">
-      {blogs.map((blog, i) => (
-        <BlogCard key={blog.slug} blog={blog} lead={i === 0 && !filtered} />
-      ))}
-    </ul>
-  );
-}
 
 export default function BlogIndex({ blogs }: { blogs: BlogSummary[] }) {
   const { search, topics, update } = useBlogFilter();

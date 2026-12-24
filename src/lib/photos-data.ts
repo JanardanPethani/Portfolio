@@ -14,6 +14,9 @@ export interface Photo {
 // What to call a photo: its place, or when it was posted if the place is unknown.
 export const photoTitle = (photo: Photo) => photo.place ?? photo.posted;
 
+// Written on the ground in front of the photo wall and above the grid, split where it wraps.
+export const photoNote = ["I love capturing moments", "that I cannot describe in words"];
+
 // Builds the public paths of the wall-sized and full-sized copies of a photo.
 export const photoSrc = (photo: Photo) => `/images/photos/${photo.id}.webp`;
 export const photoFullSrc = (photo: Photo) =>

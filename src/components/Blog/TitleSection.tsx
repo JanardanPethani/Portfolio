@@ -1,16 +1,14 @@
+// Main heading inside an article. Its id lets the outline link to it.
 import React from "react";
+import { headingId } from "@/lib/blog-content";
 
-interface TitleSectionProps {
-  children: React.ReactNode;
-}
-
-const TitleSection: React.FC<TitleSectionProps> = ({ children }) => {
-  return (
-    <h2 className="text-2xl md:text-3xl font-bold text-foreground mb-6 mt-12 first:mt-0 relative">
-      {children}
-      <div className="absolute -bottom-2 left-0 w-16 h-0.5 bg-primary rounded-full" />
-    </h2>
-  );
-};
+const TitleSection = ({ children }: { children: React.ReactNode }) => (
+  <h2
+    id={headingId(children)}
+    className="fluid mb-4 mt-14 scroll-mt-8 text-balance text-[length:clamp(1.5rem,2.6vw,2rem)] font-bold leading-tight tracking-tight first:mt-0"
+  >
+    {children}
+  </h2>
+);
 
 export default TitleSection;

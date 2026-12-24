@@ -1,3 +1,5 @@
+// Link that animates the page change where the browser supports it.
+"use client";
 import Link, { LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
 import { MouseEvent } from "react";

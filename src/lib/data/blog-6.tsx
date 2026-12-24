@@ -15,14 +15,14 @@ export const blog = {
         <TitleSection>Introduction</TitleSection>
         <DetailSection>
           {`Welcome to a deep dive into the technology stack and features of my
-              portfolio website. I&apos;ll explain the key technologies and design
+              portfolio website. I’ll explain the key technologies and design
               decisions that went into creating this modern, responsive web
               application.`}
         </DetailSection>
 
         <TitleSection>Core Technologies</TitleSection>
         <DetailSection>
-          <h6>The portfolio is built with a powerful modern stack:</h6>
+          <p>The portfolio is built with a powerful modern stack:</p>
           <ul className="list-disc list-inside ml-4">
             <li>Next.js 14 - For server-side rendering and routing</li>
             <li>React - For component-based UI development</li>
@@ -36,13 +36,13 @@ export const blog = {
         <TitleSection>UI Components and Styling</TitleSection>
         <DetailSection>
           {`The UI is built using a combination of custom components and Tailwind
-              CSS for styling. I&apos;ve implemented dark mode support and responsive
+              CSS for styling. I’ve implemented dark mode support and responsive
               design patterns throughout the application.`}
         </DetailSection>
 
         <TitleSection>Features and Functionality</TitleSection>
         <DetailSection>
-          <h6>Key features of the portfolio include:</h6>
+          <p>Key features of the portfolio include:</p>
           <ul className="list-disc list-inside ml-4">
             <li>Blog system with markdown support</li>
             <li>Dark/Light theme switching</li>
@@ -55,10 +55,10 @@ export const blog = {
 
         <TitleSection>Performance and Optimization</TitleSection>
         <DetailSection>
-          <h6>
-            The application is optimized for performance using Next.js&apos;s
+          <p>
+            The application is optimized for performance using Next.js’s
             built-in features:
-          </h6>
+          </p>
           <ul className="list-disc list-inside ml-4">
             <li>Server-side rendering for better SEO</li>
             <li>Image optimization</li>
@@ -72,7 +72,7 @@ export const blog = {
           {`This portfolio showcases not just my projects, but also my ability to
               work with modern web technologies and implement best practices in web
               development. Feel free to explore the various sections and features
-              I&apos;ve implemented.`}
+              I’ve implemented.`}
         </DetailSection>
       </div>
     </div>

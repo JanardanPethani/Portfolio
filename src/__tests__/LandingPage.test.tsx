@@ -23,6 +23,7 @@ vi.mock("framer-motion", () => {
   const actualFramerMotion = vi.importActual("framer-motion");
   return {
     ...actualFramerMotion,
+    MotionConfig: ({ children }: { children: React.ReactNode }) => children,
     motion: {
       div: ({
         children,

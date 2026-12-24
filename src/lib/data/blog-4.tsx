@@ -1,6 +1,6 @@
 import TitleSection from "@/components/Blog/TitleSection";
 import DetailSection from "@/components/Blog/DetailSection";
-import CodeSection from "@/components/Blog/CodeSectionDynamic";
+import CodeSection from "@/components/Blog/CodeSection";
 import {
   Table,
   TableHead,
@@ -82,7 +82,7 @@ export const blog = {
 
     // Adding a method to the prototype
     Person.prototype.sayHello = function() {
-      console.log(\`Hello, I&apos;m \${this.name}\`);
+      console.log(\`Hello, I'm \${this.name}\`);
     };
 
     // Creating an instance

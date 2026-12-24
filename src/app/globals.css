@@ -1,4 +1,8 @@
+/* Global styles: theme colours, type sizes, page transitions, article text and code colours. */
 @import "tailwindcss";
+
+/* Dark styles follow the theme button, not the computer's setting. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* Room for photo details beside the photo: large screens and phones held sideways.
    Keep in step with SIDE_BY_SIDE in components/PhotoWall/scene.ts. */
@@ -28,6 +32,11 @@
   --color-popover-foreground: hsl(var(--popover-foreground));
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
+  /* The morning lake of the photo wall: writing, and the sky from top to horizon */
+  --color-lake-ink: #0c2726;
+  --color-lake-high: #a9c0e3;
+  --color-lake-sky: #c9d7eb;
+  --color-lake-mist: #eeece4;
 }
 
 @layer base {
@@ -112,7 +121,7 @@
       font-size: 1rem !important;
       line-height: 1.5rem !important;
     }
-    p:not(.fluid) {
+    p:not(.fluid, .prose *) {
       font-size: 0.875rem !important;
       line-height: 1.25rem !important;
     }
@@ -156,8 +165,9 @@
     --line: color-mix(in lch, canvasText, transparent 90%);
     content: "";
     height: 100vh;
-    width: 100vw;
-    position: fixed;
+    /* Not 100vw: that can be wider than the page while a phone is loading it */
+    width: 100%;
+    position: absolute;
     background: linear-gradient(90deg, var(--line) 1px, transparent 1px var(--size)) 50% 50% / var(--size) var(--size),
       linear-gradient(var(--line) 1px, transparent 1px var(--size)) 50% 50% / var(--size) var(--size);
     mask: linear-gradient(-20deg, transparent 50%, white);
@@ -211,6 +221,26 @@
 
   #main {
     view-transition-name: main;
+  }
+
+  /* Pages change without sliding for visitors who ask for less motion */
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none !important;
+    }
+    .animate-fade-in-left,
+    .animate-fade-in-right,
+    .animate-text-reveal,
+    .animate-theme-icon {
+      animation: none !important;
+    }
+  }
+
+  ::selection {
+    background: #ffd9a3;
+    color: #1c1917;
   }
 
   ::view-transition-old(main) {
@@ -297,102 +327,116 @@
     -webkit-line-clamp: 4;
   }
 
-  /* Enhanced prose styles */
+  /* Article text. Colours and sizes set inside older articles are overridden here. */
   .prose {
-    @apply text-foreground;
+    font-size: 1.0625rem;
+    line-height: 1.75;
+    overflow-wrap: break-word;
   }
 
-  .prose h1,
-  .prose h2,
-  .prose h3,
-  .prose h4,
-  .prose h5,
-  .prose h6 {
-    @apply font-bold text-foreground;
-  }
-
+  .prose div:not(.my-7),
   .prose p {
-    @apply text-foreground leading-relaxed;
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
   }
 
   .prose a {
-    @apply text-primary no-underline hover:underline transition-colors duration-200;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: hsl(var(--muted-foreground));
+    text-underline-offset: 0.2em;
+    @apply rounded-sm focus-visible:outline-2 focus-visible:outline-ring;
+  }
+  .prose a:hover {
+    text-decoration-color: currentColor;
+    text-decoration-thickness: 2px;
   }
 
   .prose strong {
-    @apply font-semibold text-foreground;
+    font-weight: 600;
   }
 
-  .prose code {
-    @apply bg-muted text-foreground px-2 py-1 rounded text-sm font-mono border border-border;
-  }
-
-  .prose pre {
-    @apply bg-muted text-foreground p-4 rounded-lg overflow-x-auto border border-border;
-  }
-
-  .prose pre code {
-    @apply bg-transparent text-foreground p-0 border-0;
-  }
-
-  .prose blockquote {
-    @apply border-l-4 border-primary pl-4 italic text-foreground bg-primary/10 py-2 rounded-r-lg;
+  .prose code:not(.code code) {
+    border-radius: 0.25rem;
+    padding: 0.1em 0.35em;
+    background: hsl(var(--muted));
+    font-size: 0.875em;
+    overflow-wrap: anywhere;
   }
 
   .prose ul,
   .prose ol {
-    @apply space-y-2;
+    margin: 0.75rem 0;
+    padding-left: 1.4rem;
+    list-style-position: outside;
   }
-
   .prose li {
-    @apply text-foreground;
+    margin: 0.4rem 0;
   }
-
-  .prose img {
-    @apply rounded-lg shadow-lg;
+  .prose li::marker {
+    color: hsl(var(--muted-foreground));
   }
 
   .prose table {
-    @apply w-full overflow-x-auto;
+    font-size: 0.9375rem;
+    line-height: 1.5;
   }
-
+  .prose :is(th, td) {
+    min-width: 8.5rem;
+    padding: 0.75rem 1rem;
+    text-align: left;
+    vertical-align: top;
+  }
   .prose th {
-    @apply text-left font-semibold text-foreground;
+    font-weight: 600;
+  }
+  .prose td ul {
+    margin: 0;
+    padding-left: 1rem;
   }
 
-  .prose td {
-    @apply text-foreground;
+  /* Code colours, readable on the code box in each theme */
+  .code {
+    --code-comment: #6b645d;
+    --code-keyword: #9b2257;
+    --code-string: #2c6632;
+    --code-name: #1f55a5;
+    --code-value: #934600;
+    tab-size: 2;
+  }
+  .dark .code {
+    --code-comment: #a39a91;
+    --code-keyword: #ff9cc2;
+    --code-string: #a8d99c;
+    --code-name: #9cc4ff;
+    --code-value: #ffc078;
+  }
+  .code .token:is(.comment, .prolog, .cdata) {
+    color: var(--code-comment);
+  }
+  .code .token:is(.keyword, .atrule, .rule, .important, .operator, .tag) {
+    color: var(--code-keyword);
+  }
+  .code .token:is(.string, .template-string, .attr-value, .char, .regex, .url) {
+    color: var(--code-string);
+  }
+  .code .token:is(.function, .class-name, .selector, .property, .attr-name) {
+    color: var(--code-name);
+  }
+  .code .token:is(.number, .boolean, .constant, .builtin) {
+    color: var(--code-value);
   }
 
-  /* Syntax highlighting improvements */
-  .prose pre[class*="language-"] {
-    @apply bg-muted text-foreground;
+  /* The theme icon turns into place when the theme changes */
+  @keyframes theme-icon {
+    from {
+      opacity: 0;
+      transform: rotate(-90deg);
+    }
   }
-
-  .prose code[class*="language-"] {
-    @apply bg-transparent text-foreground;
-  }
-
-  /* Table responsiveness */
-  .prose table {
-    @apply min-w-full divide-y divide-border;
-  }
-
-  .prose thead {
-    @apply bg-muted;
-  }
-
-  .prose tbody {
-    @apply divide-y divide-border;
-  }
-
-  .prose tr {
-    @apply hover:bg-muted transition-colors duration-200;
-  }
-
-  .prose th,
-  .prose td {
-    @apply px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm;
+  .animate-theme-icon {
+    animation: theme-icon 300ms ease-out;
   }
 
   .liquidGlass-wrapper {

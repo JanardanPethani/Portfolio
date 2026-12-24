@@ -1,30 +1,31 @@
+// Thin line across the top that shows how much of the article has been read.
 "use client";
-import { useState, useEffect } from 'react';
+import { useEffect, useRef } from "react";
 
-const ScrollProgressBar = () => {
-  const [progress, setProgress] = useState(0);
+export default function ScrollProgressBar() {
+  const barRef = useRef<HTMLDivElement>(null);
 
+  // Stretches the line to match the scroll position, without re-rendering the page.
   useEffect(() => {
-    const updateProgress = () => {
-      const scrollTop = window.scrollY;
-      const docHeight = document.body.scrollHeight - window.innerHeight;
-      const scrollPercent = (scrollTop / docHeight) * 100;
-      setProgress(scrollPercent);
+    const update = () => {
+      const room = document.documentElement.scrollHeight - window.innerHeight;
+      const read = room > 0 ? Math.min(window.scrollY / room, 1) : 0;
+      if (barRef.current) barRef.current.style.transform = `scaleX(${read})`;
     };
-
-    const handleScroll = () => {
-      requestAnimationFrame(updateProgress);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
     };
-
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
   return (
-    <div className="fixed top-0 left-0 w-full h-[0.8] bg-muted z-50">
-      <div className="h-full bg-primary transition-all duration-150" style={{ width: `${progress}%` }} />
-    </div>
+    <div
+      ref={barRef}
+      aria-hidden="true"
+      className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left scale-x-0 bg-primary"
+    />
   );
-};
-
-export default ScrollProgressBar;
+}

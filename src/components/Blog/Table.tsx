@@ -1,77 +1,32 @@
+// Table for articles. It scrolls sideways when it is wider than the text.
 import React from "react";
 
-interface TableProps {
+interface Props {
   children: React.ReactNode;
 }
 
-const Table: React.FC<TableProps> = ({ children }) => {
-  return (
-    <div className="my-6 md:my-8">
-      <div className="w-full overflow-hidden rounded-xl border border-border shadow-lg">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-border bg-card">
-            {children}
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-};
+// The scrolling box takes focus so the keyboard can scroll it.
+const Table = ({ children }: Props) => (
+  <div
+    tabIndex={0}
+    role="region"
+    aria-label="Comparison table"
+    className="my-7 overflow-x-auto rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-ring"
+  >
+    <table className="w-full border-collapse">{children}</table>
+  </div>
+);
 
-interface TableHeadProps {
-  children: React.ReactNode;
-}
+const TableHead = ({ children }: Props) => <thead className="bg-muted">{children}</thead>;
 
-const TableHead: React.FC<TableHeadProps> = ({ children }) => {
-  return <thead className="bg-muted">{children}</thead>;
-};
+const TableBody = ({ children }: Props) => <tbody>{children}</tbody>;
 
-interface TableBodyProps {
-  children: React.ReactNode;
-}
+const TableRow = ({ children }: Props) => (
+  <tr className="border-t border-border first:border-t-0">{children}</tr>
+);
 
-const TableBody: React.FC<TableBodyProps> = ({ children }) => {
-  return (
-    <tbody className="divide-y divide-border bg-card">
-      {children}
-    </tbody>
-  );
-};
+const TableHeader = ({ children }: Props) => <th scope="col">{children}</th>;
 
-interface TableRowProps {
-  children: React.ReactNode;
-}
-
-const TableRow: React.FC<TableRowProps> = ({ children }) => {
-  return (
-    <tr className="hover:bg-muted transition-colors duration-200">
-      {children}
-    </tr>
-  );
-};
-
-interface TableHeaderProps {
-  children: React.ReactNode;
-}
-
-const TableHeader: React.FC<TableHeaderProps> = ({ children }) => {
-  return (
-    <th className="px-3 md:px-6 py-3 md:py-4 text-left text-xs md:text-sm font-semibold text-foreground uppercase tracking-wider whitespace-nowrap">
-      {children}
-    </th>
-  );
-};
-
-interface TableCellProps {
-  children: React.ReactNode;
-}
-
-const TableCell: React.FC<TableCellProps> = ({ children }) => {
-  return (
-    <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm text-foreground">
-      {children}
-    </td>
-  );
-};
+const TableCell = ({ children }: Props) => <td>{children}</td>;
 
 export { Table, TableHead, TableBody, TableRow, TableHeader, TableCell };

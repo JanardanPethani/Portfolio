@@ -1,6 +1,14 @@
 import TitleSection from "@/components/Blog/TitleSection";
 import DetailSection from "@/components/Blog/DetailSection";
-import CodeSection from "@/components/Blog/CodeSectionDynamic";
+import CodeSection from "@/components/Blog/CodeSection";
+import {
+  Table,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableHeader,
+  TableCell,
+} from "@/components/Blog/Table";
 
 export const blog = {
   slug: "publish-react-npm-vite",
@@ -165,52 +173,52 @@ export default defineConfig({
           Why These <code>package.json</code> Fields?
         </TitleSection>
         <DetailSection>
-          <table className="w-full border-collapse">
-            <thead>
-              <tr className="border-b dark:border-gray-700">
-                <th className="py-2 px-4 text-left">Field</th>
-                <th className="py-2 px-4 text-left">Description</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-b dark:border-gray-700">
-                <td className="py-2 px-4">
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeader>Field</TableHeader>
+                <TableHeader>Description</TableHeader>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              <TableRow>
+                <TableCell>
                   <strong>main/module/types</strong>
-                </td>
-                <td className="py-2 px-4">
+                </TableCell>
+                <TableCell>
                   Ensures compatibility with all bundlers and editors.
-                </td>
-              </tr>
-              <tr className="border-b dark:border-gray-700">
-                <td className="py-2 px-4">
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell>
                   <strong>exports</strong>
-                </td>
-                <td className="py-2 px-4">
+                </TableCell>
+                <TableCell>
                   Modern way to define entry points for different environments.
-                </td>
-              </tr>
-              <tr className="border-b dark:border-gray-700">
-                <td className="py-2 px-4">
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell>
                   <strong>files</strong>
-                </td>
-                <td className="py-2 px-4">
+                </TableCell>
+                <TableCell>
                   Only publish what&apos;s needed (keeps npm package small and
                   clean).
-                </td>
-              </tr>
-              <tr className="border-b dark:border-gray-700">
-                <td className="py-2 px-4">
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell>
                   <strong>peerDependencies</strong>
-                </td>
-                <td className="py-2 px-4">
+                </TableCell>
+                <TableCell>
                   Prevents multiple React versions in the consumers app.
-                </td>
-              </tr>
-              <tr className="border-b dark:border-gray-700">
-                <td className="py-2 px-4">
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell>
                   <strong>publishConfig</strong>
-                </td>
-                <td className="py-2 px-4">
+                </TableCell>
+                <TableCell>
                   This setting is specifically relevant for scoped packages
                   (packages whose names start with <code>@scope/</code>, like
                   yours: <code>@janardanpethani/genmoji</code>). By default,
@@ -218,18 +226,18 @@ export default defineConfig({
                   <code>&quot;access&quot;: &quot;public&quot;</code> ensures
                   your package is published publicly, making it available for
                   anyone to install from the npm registry.
-                </td>
-              </tr>
-              <tr className="border-b dark:border-gray-700">
-                <td className="py-2 px-4">
+                </TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell>
                   <strong>scripts.build</strong>
-                </td>
-                <td className="py-2 px-4">
+                </TableCell>
+                <TableCell>
                   Runs both TypeScript and Vite build for a complete output.
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
           For more, see{" "}
           <a
             href="https://docs.npmjs.com/cli/v10/configuring-npm/package-json"

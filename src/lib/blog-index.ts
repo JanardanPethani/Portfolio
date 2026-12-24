@@ -38,3 +38,14 @@ export function filterBlogs(
     );
   });
 }
+
+// Two articles to read after this one: those sharing the most topics, newest first among equals.
+export function nextArticles(blogs: BlogSummary[], slug: string) {
+  const topics = blogs.find((blog) => blog.slug === slug)?.categories ?? [];
+  const shared = (blog: BlogSummary) =>
+    blog.categories.filter((topic) => topics.includes(topic)).length;
+  return blogs
+    .filter((blog) => blog.slug !== slug)
+    .sort((a, b) => shared(b) - shared(a))
+    .slice(0, 2);
+}

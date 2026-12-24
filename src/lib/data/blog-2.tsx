@@ -1,6 +1,6 @@
 import TitleSection from "@/components/Blog/TitleSection";
 import DetailSection from "@/components/Blog/DetailSection";
-import CodeSection from "@/components/Blog/CodeSectionDynamic";
+import CodeSection from "@/components/Blog/CodeSection";
 
 export const blog = {
   slug: "google-tag-manager-nextjs",
@@ -130,10 +130,10 @@ export default function RootLayout({
 
         <TitleSection>Best Practices</TitleSection>
         <DetailSection>
-          <h6>
+          <p>
             When implementing Google Tag Manager in a Next.js application,
             consider these best practices:
-          </h6>
+          </p>
           <ul className="list-disc list-inside ml-4">
             <li>Use environment variables for sensitive credentials</li>
             <li>Implement proper error handling</li>

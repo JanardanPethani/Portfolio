@@ -1,70 +1,55 @@
-import { Metadata } from "next";
+// One article, built ahead of time for each address.
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import BlogLayout from "@/components/Blog/BlogLayout";
-import BlogContainer from "@/components/Blog/BlogContainer";
 import { blogData } from "@/lib/blog-data";
+import { nextArticles } from "@/lib/blog-index";
+import { blogSummaries } from "@/lib/blog-summaries";
 
 type Props = {
   params: Promise<{ slug: string }>;
 };
 
+// The addresses to build.
+export const generateStaticParams = () => blogData.map(({ slug }) => ({ slug }));
+
+// Search and sharing details for the article.
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const blog = blogData.find((post) => post.slug === slug);
+  if (!blog) return { title: "Page not found | Janardan Pethani" };
 
-  if (!blog) {
-    return {
-      title: "Blog Not Found",
-      description: "The requested blog post could not be found.",
-    };
-  }
-
+  const { title, excerpt: description, categories, publishDate, thumbnail } = blog;
+  const url = `/blog/${slug}`;
   return {
-    metadataBase: new URL("https://janardanpethani.com"),
-    title: `${blog.title} | My Blog`,
-    description: blog.excerpt || `Read about ${blog.title}`,
-    keywords: blog.categories.join(", "),
+    title: `${title} | Janardan Pethani`,
+    description,
+    keywords: categories,
+    alternates: { canonical: url },
     openGraph: {
-      title: blog.title,
-      description: blog.excerpt || `Read about ${blog.title}`,
+      title,
+      description,
       type: "article",
-      publishedTime: blog.publishDate,
+      publishedTime: publishDate,
       authors: ["Janardan Pethani"],
-      url: `https://janardanpethani.com/blog/${blog.slug}`,
-      images: [
-        {
-          url: blog.thumbnail || `/images/blog/default-thumbnail.jpg`,
-          width: 1200,
-          height: 630,
-          alt: blog.title,
-        },
-      ],
+      url,
+      images: [{ url: thumbnail, alt: title }],
     },
-    twitter: {
-      card: "summary_large_image",
-      title: blog.title,
-      description: blog.excerpt || `Read about ${blog.title}`,
-      images: [blog.thumbnail || `/images/blog/default-thumbnail.jpg`],
-    },
+    twitter: { card: "summary_large_image", title, description, images: [thumbnail] },
   };
 }
 
 export default async function BlogPage({ params }: Props) {
   const { slug } = await params;
   const blog = blogData.find((post) => post.slug === slug);
-
-  if (!blog) {
-    notFound();
-  }
+  const summary = blogSummaries.find((post) => post.slug === slug);
+  if (!blog || !summary) notFound();
 
   return (
-    <BlogContainer>
-      <BlogLayout
-        title={blog.title}
-        publishDate={blog.publishDate}
-        categories={blog.categories}
-        content={blog.content}
-      />
-    </BlogContainer>
+    <BlogLayout
+      blog={summary}
+      content={blog.content}
+      more={nextArticles(blogSummaries, slug)}
+    />
   );
 }

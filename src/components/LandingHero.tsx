@@ -1,6 +1,6 @@
 // Home page hero: animated portrait, name, one-line pitch and links.
 "use client";
-import { motion } from "framer-motion";
+import { motion, MotionConfig } from "framer-motion";
 import InteractiveFace from "@/components/InteractiveFace";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
@@ -9,6 +9,7 @@ import CursorFollow from "./CursorFollow";
 import TextHighlight from "./TextHighlight";
 import LinkTransition from "./LinkTransition";
 import { Button } from "@/components/ui/button";
+import { PROFILES } from "@/lib/profile";
 
 // Entrance animations for the portrait, the text column and the name.
 const leftVariants = {
@@ -39,16 +40,8 @@ const textVariants = {
 
 // Profile links, written out because brand icons are no longer in the icon set.
 const SOCIALS = [
-  {
-    label: "GitHub",
-    href: "https://github.com/JanardanPethani",
-    testId: "github-link",
-  },
-  {
-    label: "LinkedIn",
-    href: "https://www.linkedin.com/in/janardan-pethani/",
-    testId: "linkedin-link",
-  },
+  { ...PROFILES.github, testId: "github-link" },
+  { ...PROFILES.linkedin, testId: "linkedin-link" },
 ];
 
 function LandingHero() {
@@ -65,24 +58,20 @@ function LandingHero() {
     return () => node.removeEventListener("animationend", handleAnimationEnd);
   }, [shineOnce]);
 
-  // Mouse clicks on empty space go to experience, as the pill promises. Touch has no pill, so it ignores them.
+  // Mouse clicks on empty space scroll to the work below, as the pill promises. Touch has no pill, so it ignores them.
   const handleMainClick = (e: React.MouseEvent<HTMLElement>) => {
     const target = e.target as HTMLElement;
     if (target.closest('a,button,[role="button"],[role="link"]')) return;
     if (window.matchMedia("(hover: none)").matches) return;
-    const el = document.getElementById("experience");
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
-    } else {
-      window.location.href = "/experience";
-    }
+    document.getElementById("experience")?.scrollIntoView({ behavior: "smooth" });
   };
 
   return (
-    <>
+    // Visitors who ask for less motion get plain fades.
+    <MotionConfig reducedMotion="user">
       <CursorFollow />
       <section
-        className="flex min-h-[calc(100svh-50px)] flex-col items-center justify-center gap-6 overflow-x-clip px-4 py-4 beside:flex-row beside:gap-8 lg:gap-16"
+        className="mx-auto flex min-h-[calc(100svh-50px)] max-w-[96rem] flex-col items-center justify-center gap-6 overflow-x-clip [@media(min-height:700px)]:min-h-[calc(100svh-11rem)] px-4 py-4 beside:flex-row beside:gap-8 lg:gap-16"
         onClick={handleMainClick}
         data-cursor-zone
         data-testid="landing-hero-main"
@@ -127,13 +116,13 @@ function LandingHero() {
           </motion.h1>
           <p className="mt-3">
             <span
-              className="text-[length:clamp(1.125rem,1.6vw,1.75rem)] font-medium leading-snug"
+              className="text-[length:clamp(1.25rem,1.9vw,2rem)] font-medium leading-snug"
               data-testid="landing-hero-role"
             >
               Full Stack Developer.
             </span>
           </p>
-          <p className="mt-2 max-w-md text-pretty text-muted-foreground">
+          <p className="fluid mt-3 max-w-[30em] text-pretty text-[length:clamp(1rem,1.25vw,1.375rem)] leading-relaxed text-muted-foreground">
             I build scalable, efficient web applications, and I&apos;m
             passionate about web and 2D/3D animation.
           </p>
@@ -165,7 +154,7 @@ function LandingHero() {
           </div>
         </motion.div>
       </section>
-    </>
+    </MotionConfig>
   );
 }
 

@@ -20,7 +20,7 @@ export const blog = {
 
         <TitleSection>Technology Stack</TitleSection>
         <DetailSection>
-          <h6>The project leverages the following technologies:</h6>
+          <p>The project leverages the following technologies:</p>
           <ul className="list-disc list-inside ml-4">
             <li>
               <strong>NX</strong> - A powerful build system and monorepo tool

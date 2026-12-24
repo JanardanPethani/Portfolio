@@ -1,4 +1,4 @@
-// "To Experience" pill that follows the mouse over the hero. Decorative: the hero handles the click and has a real link.
+// "See my work" pill that follows the mouse over the hero. Decorative: the hero handles the click and has a real link.
 "use client";
 import { cn } from "@/lib/utils";
 import React, { useRef, useState } from "react";
@@ -39,7 +39,7 @@ const CursorFollow: React.FC = () => {
         visible ? "opacity-100" : "opacity-0"
       )}
     >
-      To Experience
+      See my work
     </div>
   );
 };

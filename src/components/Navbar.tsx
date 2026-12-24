@@ -1,110 +1,89 @@
+// Site header: name, page links and the theme switch.
 "use client";
 
 import { MoonIcon, SunIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { usePathname } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
-import { useState, useEffect } from "react";
 
-import {
-  NavigationMenu,
-  NavigationMenuItem,
-  NavigationMenuList,
-  navigationMenuTriggerStyle,
-} from "./ui/navigation-menu";
+import { navigationMenuTriggerStyle } from "./ui/navigation-menu";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import LinkTransition from "./LinkTransition";
-// import VisitorCount from "./VisitorCount";
 
+// Pages in the menu. `also` marks addresses that belong to the same section.
 const MENUS = [
   { title: "Home", path: "/" },
   { title: "Experience", path: "/experience" },
-  { title: "Blogs", path: "/blog-list" },
+  { title: "Blogs", path: "/blog-list", also: "/blog/" },
   { title: "Photos", path: "/photos" },
 ];
 
 const NavBar = () => {
   const { setTheme, resolvedTheme } = useTheme();
   const path = usePathname();
-  const [mounted, setMounted] = useState(false);
-  // The photo wall is dark in both themes, so the menu follows and the theme toggle is hidden.
+  // The photo wall is a bright morning in both themes, so the menu follows and the theme toggle is hidden.
   const onPhotos = path === "/photos";
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMounted(true);
-  }, []);
-
   return (
-    <>
-      {/* On phones the menu sits left, leaving room for the theme toggle. */}
-      <NavigationMenu
-        className={cn("mt-2", onPhotos ? "mx-auto" : "ml-2 mr-auto sm:mx-auto")}
-      >
-        <NavigationMenuList className="space-x-0 sm:space-x-1">
-          {MENUS.map((menu) => (
-            <NavigationMenuItem key={menu.path}>
-              <LinkTransition
-                href={menu.path}
-                aria-current={path === menu.path ? "page" : undefined}
-                className={cn(
-                  navigationMenuTriggerStyle(),
-                  "px-1.5 min-[360px]:px-2.5 sm:px-4 hover:backdrop-blur-sm focus-visible:ring-2 focus-visible:ring-ring",
-                  path === menu.path && "border-b-2 border-primary",
-                  onPhotos &&
-                    "border-white bg-transparent text-stone-100 hover:bg-white/15 hover:text-white focus:bg-white/15 focus:text-white focus-visible:ring-white"
-                )}
-              >
-                {menu.title}
-              </LinkTransition>
-            </NavigationMenuItem>
-          ))}
-        </NavigationMenuList>
-      </NavigationMenu>
-
-      <div className="fixed z-10 top-2 right-2 flex items-center gap-2">
-        {/* <VisitorCount /> */}
-
-        {/* Theme icon toggle */}
-        {mounted && resolvedTheme && !onPhotos && (
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() =>
-              setTheme(resolvedTheme === "dark" ? "light" : "dark")
-            }
-            aria-label="Toggle theme"
+    <header
+      className={cn(
+        "relative z-10 mx-auto grid w-full max-w-6xl grid-cols-[1fr_auto] items-center gap-2 px-2 pt-2 md:grid-cols-[1fr_auto_1fr] md:px-6",
+        onPhotos && "grid-cols-1 justify-items-center text-lake-ink"
+      )}
+    >
+      {/* Name, left out on the home page where it is the headline */}
+      <div className="hidden justify-self-start md:block">
+        {path !== "/" && (
+          <LinkTransition
+            href="/"
+            className="inline-flex h-10 items-center rounded-sm font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-current"
           >
-            <AnimatePresence mode="wait" initial={false}>
-              {resolvedTheme === "dark" ? (
-                <motion.span
-                  key="sun"
-                  initial={{ rotate: 0, scale: 1, opacity: 0 }}
-                  animate={{ rotate: 360, scale: 1.2, opacity: 1 }}
-                  exit={{ rotate: 0, scale: 0.8, opacity: 0 }}
-                  transition={{ duration: 0.5 }}
-                  style={{ display: "inline-block" }}
-                >
-                  <SunIcon className="h-[1.2rem] w-[1.2rem]" />
-                </motion.span>
-              ) : (
-                <motion.span
-                  key="moon"
-                  initial={{ rotate: 0, scale: 1, opacity: 0 }}
-                  animate={{ rotate: 360, scale: 1.2, opacity: 1 }}
-                  exit={{ rotate: 0, scale: 0.8, opacity: 0 }}
-                  transition={{ duration: 0.5 }}
-                  style={{ display: "inline-block" }}
-                >
-                  <MoonIcon className="h-[1.2rem] w-[1.2rem]" />
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </Button>
+            Janardan Pethani
+          </LinkTransition>
         )}
       </div>
-    </>
+
+      {/* Pages */}
+      <nav aria-label="Main">
+        <ul className="flex sm:gap-1">
+          {MENUS.map((menu) => {
+            const inSection = menu.also ? path.startsWith(menu.also) : false;
+            const current = path === menu.path;
+            return (
+              <li key={menu.path}>
+                <LinkTransition
+                  href={menu.path}
+                  aria-current={current ? "page" : inSection ? "true" : undefined}
+                  className={cn(
+                    navigationMenuTriggerStyle(),
+                    "rounded-b-none border-b-2 border-transparent bg-transparent px-1.5 min-[360px]:px-2.5 sm:px-4 focus-visible:ring-2 focus-visible:ring-ring",
+                    onPhotos &&
+                      "text-lake-ink hover:bg-white/40 hover:text-lake-ink focus:bg-white/40 focus:text-lake-ink focus-visible:ring-lake-ink",
+                    (current || inSection) && (onPhotos ? "border-lake-ink" : "border-primary")
+                  )}
+                >
+                  {menu.title}
+                </LinkTransition>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      {/* Theme switch. CSS picks the icon, so it is right before the page's scripts run. */}
+      {!onPhotos && (
+        <Button
+          variant="outline"
+          size="icon"
+          className="justify-self-end"
+          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+          aria-label="Toggle theme"
+        >
+          <SunIcon className="hidden size-5 animate-theme-icon dark:block" aria-hidden="true" />
+          <MoonIcon className="size-5 animate-theme-icon dark:hidden" aria-hidden="true" />
+        </Button>
+      )}
+    </header>
   );
 };
 
