@@ -1,12 +1,19 @@
 // Plain photo grid: used without WebGL, with reduced motion, or when the visitor picks it.
+import type { CSSProperties } from "react";
 import Image from "next/image";
 import { photos, photoSrc } from "@/lib/photos-data";
 
 export default function PhotoGrid() {
   return (
-    <ul className="columns-2 gap-3 md:columns-3 md:gap-5 xl:columns-4">
+    // Rows of equal height: each photo grows in proportion to its shape. The pseudo-element
+    // keeps the last row from stretching.
+    <ul className="flex flex-wrap gap-x-3 gap-y-6 [--row:9.5rem] after:grow-[99] md:gap-x-5 md:gap-y-8 md:[--row:17rem]">
       {photos.map((photo, i) => (
-        <li key={photo.id} className="mb-6 break-inside-avoid">
+        <li
+          key={photo.id}
+          className="basis-[calc(var(--shape)*var(--row))] grow-(--shape)"
+          style={{ "--shape": (photo.width / photo.height).toFixed(3) } as CSSProperties}
+        >
           <a
             href={photo.link}
             target="_blank"
@@ -23,8 +30,9 @@ export default function PhotoGrid() {
               className="h-auto w-full rounded-sm"
               style={{ backgroundColor: photo.color }}
             />
-            <span className="mt-2 block text-sm text-stone-300 group-hover:text-white">
-              {photo.place ?? "Untitled"}
+            {/* The caption never widens its photo */}
+            <span className="mt-2 block w-0 min-w-full text-sm text-stone-300 group-hover:text-white">
+              {photo.place}
               <span className="block text-stone-400">
                 Posted {photo.posted}
                 <span className="sr-only">, opens on Instagram</span>

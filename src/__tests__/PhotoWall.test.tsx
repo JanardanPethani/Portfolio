@@ -72,6 +72,20 @@ describe("photo page", () => {
     expect(screen.getByAltText(photos[0].alt)).toBeTruthy();
   });
 
+  it("moves between photos with the arrow keys from a single tab stop", async () => {
+    await renderPage(true);
+    await waitFor(() => expect(createPhotoWall).toHaveBeenCalled());
+    const buttons = [...screen.getByRole("list").querySelectorAll("button")];
+    buttons[0].focus();
+    fireEvent.keyDown(buttons[0], { key: "ArrowRight" });
+    expect(document.activeElement).toBe(buttons[1]);
+    fireEvent.keyDown(buttons[1], { key: "Home" });
+    fireEvent.keyDown(buttons[0], { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(buttons[photos.length - 1]);
+    expect(buttons.filter((button) => button.tabIndex === 0)).toHaveLength(1);
+    expect(scene.turn).not.toHaveBeenCalled();
+  });
+
   it("falls back to the grid when the scene cannot start", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     createPhotoWall.mockImplementation(() => {

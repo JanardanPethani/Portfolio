@@ -1,60 +1,68 @@
 // Tests for the photo wall geometry: placement, hit testing and turning.
 import { describe, expect, it } from "vitest";
 import {
+  buildLights,
   buildTiles,
   hitTile,
-  nearestTile,
   RADIUS,
-  REPEATS,
   wrapAngle,
 } from "@/components/PhotoWall/layout";
-import { photoRows, photos } from "@/lib/photos-data";
+import { photos } from "@/lib/photos-data";
 
-const tiles = buildTiles(photos, photoRows);
+const { tiles, loop } = buildTiles(photos);
 
 describe("photo wall layout", () => {
-  it("shows every photo once per repeat", () => {
-    expect(photoRows.flat().sort()).toEqual(photos.map((p) => p.id).sort());
-    photos.forEach((_, i) =>
-      expect(tiles.filter((t) => t.photo === i)).toHaveLength(REPEATS)
-    );
+  it("hangs every photo once, on a loop longer than the visible arc", () => {
+    expect(tiles).toHaveLength(photos.length);
+    expect(new Set(photos.map((p) => p.id)).size).toBe(photos.length);
+    expect(loop).toBeGreaterThan(Math.PI * 2);
   });
 
-  it("never overlaps two photos", () => {
+  it("never overlaps two photos, also where the loop closes", () => {
     tiles.forEach((a, i) =>
       tiles.slice(i + 1).forEach((b) => {
-        const dx = Math.abs(wrapAngle(a.angle - b.angle)) * RADIUS;
+        const dx = Math.abs(wrapAngle(a.angle - b.angle, loop)) * RADIUS;
         const dy = Math.abs(a.y - b.y);
-        const apart =
-          dx > (a.width + b.width) / 2 || dy > (a.height + b.height) / 2;
-        expect(apart).toBe(true);
+        if (dx < (a.width + b.width) / 2 && dy < (a.height + b.height) / 2)
+          throw new Error(`Photos ${i} and ${tiles.indexOf(b)} overlap`);
       })
     );
   });
 
   it("keeps each photo's proportions and stays above the floor", () => {
-    tiles.forEach((t) => {
-      const { width, height } = photos[t.photo];
-      expect(t.width / t.height).toBeCloseTo(width / height);
+    tiles.forEach((t, i) => {
+      expect(t.width / t.height).toBeCloseTo(photos[i].width / photos[i].height);
       expect(t.y - t.height / 2).toBeGreaterThan(0);
     });
   });
 
-  it("hits the tile at its own centre, also across the wrap point", () => {
+  it("keeps the next photo within a short turn of the last", () => {
     tiles.forEach((t, i) => {
-      expect(hitTile(tiles, t.angle, t.y)).toBe(i);
-      expect(hitTile(tiles, t.angle + Math.PI * 2, t.y)).toBe(i);
+      const next = tiles[(i + 1) % tiles.length];
+      expect(Math.abs(wrapAngle(next.angle - t.angle, loop))).toBeLessThan(0.8);
     });
-    expect(hitTile(tiles, 0, -1)).toBe(-1);
   });
 
-  it("turns to the closest copy of a photo", () => {
-    for (let r = -4; r < 4; r += 0.7) {
-      const tile = tiles[nearestTile(tiles, 5, r)];
-      expect(tile.photo).toBe(5);
-      expect(Math.abs(wrapAngle(tile.angle + r))).toBeLessThanOrEqual(
-        Math.PI / REPEATS + 1e-6
-      );
-    }
+  it("hits the tile at its own centre, also a full loop later", () => {
+    tiles.forEach((t, i) => {
+      expect(hitTile(tiles, loop, t.angle, t.y)).toBe(i);
+      expect(hitTile(tiles, loop, t.angle + loop, t.y)).toBe(i);
+    });
+    expect(hitTile(tiles, loop, 0, -1)).toBe(-1);
+  });
+
+  it("hangs seamless light strings around the room, above the floor", () => {
+    const { bulbs, wires } = buildLights(tiles);
+    expect(wires).toHaveLength(4);
+    bulbs.forEach((bulb) => {
+      expect(bulb.y).toBeGreaterThan(0.1);
+      expect(bulb.seed).toBeGreaterThanOrEqual(0);
+      expect(bulb.seed).toBeLessThan(1);
+    });
+    wires.forEach((wire) => {
+      const last = wire[wire.length - 1];
+      expect(wrapAngle(last.angle - wire[0].angle)).toBeCloseTo(0);
+      expect(last.y).toBeCloseTo(wire[0].y);
+    });
   });
 });

@@ -4,6 +4,7 @@ import {
   BackSide,
   CircleGeometry,
   CylinderGeometry,
+  ImageBitmapLoader,
   Mesh,
   PerspectiveCamera,
   PlaneGeometry,
@@ -23,11 +24,11 @@ import { photoFullSrc, photoSrc, type Photo } from "@/lib/photos-data";
 import {
   buildTiles,
   hitTile,
-  nearestTile,
   RADIUS,
   wrapAngle,
   type Tile,
 } from "./layout";
+import { createLights } from "./lights";
 import {
   filmFragment,
   filmVertex,
@@ -46,13 +47,18 @@ const OPEN_DISTANCE = 2.4;
 const OPEN_SECONDS = 1.05;
 const GLOW_MARGIN = 1.1;
 
+// Angles beyond the visible arc at which photos start to load and are let go again, and the
+// turning speed above which nothing new is requested.
+const LOAD_MARGIN = 0.35;
+const RELEASE_MARGIN = 2;
+const LOAD_SPEED = 4;
+
 // When photo details sit beside the photo. Matches the "beside" variant in globals.css.
 const SIDE_BY_SIDE =
   "(min-width: 1024px), (min-width: 640px) and (min-aspect-ratio: 7/5)";
 
 export interface PhotoWallOptions {
   photos: Photo[];
-  rows: string[][];
   onHover: (photo: number | null) => void;
   onPick: (photo: number | null) => void;
   onSwipe: (direction: 1 | -1) => void;
@@ -144,18 +150,19 @@ export function createPhotoWall(
   };
   scene.add(wall, floor, film);
 
-  // One uniform set per photo, shared by its copies, so each texture is loaded and faded in once.
+  // Textures of each photo: an inline preview, the wall copy, and the full copy once opened.
   const loader = new TextureLoader();
+  // Decodes photos off the main thread, so walking stays smooth while new ones arrive.
+  const bitmapLoader = new ImageBitmapLoader();
+  bitmapLoader.setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none" });
   const blank = new Texture();
-  const media = photos.map(() => ({
-    uBlur: { value: blank },
-    uMap: { value: blank },
-    uMapFull: { value: blank },
-    uReady: { value: 0 },
-    uFull: { value: 0 },
-    loaded: false,
-    fullState: "idle" as "idle" | "loading" | "ready",
-  }));
+  const slot = () => ({
+    map: { value: blank },
+    shown: { value: 0 },
+    state: "idle" as "idle" | "loading" | "ready",
+  });
+  type Slot = ReturnType<typeof slot>;
+  const media = photos.map(() => ({ blur: { value: blank }, wall: slot(), full: slot() }));
   const prepare = (texture: Texture) => {
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -167,29 +174,43 @@ export function createPhotoWall(
   photos.forEach((photo, i) => {
     loader.load(photo.blur, (texture) => {
       if (disposed) return texture.dispose();
-      media[i].uBlur.value = prepare(texture);
+      media[i].blur.value = prepare(texture);
       previews++;
     });
-    loader.load(photoSrc(photo), (texture) => {
-      if (disposed) return texture.dispose();
-      media[i].uMap.value = prepare(texture);
-      media[i].loaded = true;
-    });
   });
-  const loadFull = (index: number) => {
-    const item = media[index];
-    if (item.fullState !== "idle") return;
-    item.fullState = "loading";
-    loader.load(
-      photoFullSrc(photos[index]),
-      (texture) => {
-        if (disposed) return texture.dispose();
-        item.uMapFull.value = prepare(texture);
-        item.fullState = "ready";
+
+  // Decoded photos waiting for the GPU; the main loop uploads one per frame.
+  const uploads: { target: Slot; bitmap: ImageBitmap }[] = [];
+  const load = (target: Slot, src: string) => {
+    if (target.state !== "idle") return;
+    target.state = "loading";
+    bitmapLoader.load(
+      src,
+      (bitmap) => {
+        if (disposed || target.state !== "loading") return bitmap.close();
+        uploads.push({ target, bitmap });
       },
       undefined,
-      () => (item.fullState = "idle")
+      () => (target.state = "idle")
     );
+  };
+  const uploadNext = () => {
+    const next = uploads.shift();
+    if (!next) return;
+    const texture = new Texture(next.bitmap as unknown as HTMLImageElement);
+    texture.flipY = false;
+    texture.needsUpdate = true;
+    next.target.map.value = prepare(texture);
+    next.target.state = "ready";
+    next.bitmap.close();
+  };
+  // Frees a photo the visitor has walked away from. It comes back from the browser cache.
+  const release = (target: Slot) => {
+    if (target.state !== "ready") return;
+    target.map.value.dispose();
+    target.map.value = blank;
+    target.shown.value = 0;
+    target.state = "idle";
   };
 
   // Uniforms every tile shares.
@@ -204,9 +225,9 @@ export function createPhotoWall(
   // Photo tiles and their glow.
   const photoGeometry = new PlaneGeometry(1, 1, 20, 16);
   const glowGeometry = new PlaneGeometry(1, 1, 16, 1);
-  const layout = buildTiles(photos, options.rows);
-  const tiles: TileView[] = layout.map((tile) => {
-    const { uBlur, uMap, uMapFull, uReady, uFull } = media[tile.photo];
+  const { tiles: layout, loop } = buildTiles(photos);
+  const tiles: TileView[] = layout.map((tile, i) => {
+    const { blur, wall: small, full } = media[i];
     const own = {
       uAngle: { value: tile.angle },
       uY: { value: tile.y },
@@ -222,11 +243,11 @@ export function createPhotoWall(
         uniforms: {
           ...shared,
           ...own,
-          uBlur,
-          uMap,
-          uMapFull,
-          uReady,
-          uFull,
+          uBlur: blur,
+          uMap: small.map,
+          uMapFull: full.map,
+          uReady: small.shown,
+          uFull: full.shown,
           uDim: { value: 1 },
           uLift: { value: 0 },
           uCorners: { value: new Vector4() },
@@ -243,7 +264,7 @@ export function createPhotoWall(
         transparent: true,
         depthWrite: false,
         blending: AdditiveBlending,
-        uniforms: { ...shared, ...own, uBlur, uDim: { value: 1 } },
+        uniforms: { ...shared, ...own, uBlur: blur, uDim: { value: 1 } },
       })
     );
     mesh.frustumCulled = glow.frustumCulled = false;
@@ -253,10 +274,15 @@ export function createPhotoWall(
     return { ...tile, mesh, glow, lift: 0, dim: 1, open: 0, delay: Math.random() };
   });
 
+  // Fairy lights strung between the rows.
+  const lights = createLights(tiles, shared);
+  scene.add(lights.group);
+
   // Motion and interaction state. The wall starts turned away and swings into place.
   let rotation = -1.5;
   let targetRotation = 0;
   let velocity = 0;
+  let speed = 0;
   let intro = 0;
   let hovered = -1;
   let opened = -1;
@@ -293,18 +319,18 @@ export function createPhotoWall(
     const t = (-b + Math.sqrt(b * b - a * c)) / a;
     const x = o.x + d.x * t;
     const z = o.z + d.z * t;
-    return hitTile(tiles, Math.atan2(x, -z) - rotation, o.y + d.y * t);
+    return hitTile(tiles, loop, Math.atan2(x, -z) - rotation, o.y + d.y * t);
   };
 
   // Turns the wall by the shortest way until a tile faces the viewer.
   const faceTile = (index: number) => {
-    targetRotation = rotation + wrapAngle(-tiles[index].angle - rotation);
+    targetRotation = rotation + wrapAngle(-tiles[index].angle - rotation, loop);
   };
   const setHovered = (index: number) => {
     if (index === hovered) return;
     hovered = index;
     canvas.style.cursor = opened >= 0 ? "zoom-out" : index >= 0 ? "pointer" : "grab";
-    options.onHover(index >= 0 ? tiles[index].photo : null);
+    options.onHover(index >= 0 ? index : null);
   };
   const open = (photo: number | null) => {
     if (photo === null) {
@@ -312,13 +338,10 @@ export function createPhotoWall(
       canvas.style.cursor = "grab";
       return;
     }
-    // Keep the exact copy that was clicked; otherwise use the nearest one.
-    if (opened < 0 && hovered >= 0 && tiles[hovered].photo === photo) opened = hovered;
-    else if (opened < 0 || tiles[opened].photo !== photo)
-      opened = nearestTile(tiles, photo, rotation);
+    opened = photo;
     tiles[opened].delay = Math.random();
     faceTile(opened);
-    loadFull(photo);
+    load(media[photo].full, photoFullSrc(photos[photo]));
     setHovered(-1);
     canvas.style.cursor = "zoom-out";
     noteMove();
@@ -377,7 +400,7 @@ export function createPhotoWall(
       const index = pickAt(e.clientX, e.clientY);
       if (index >= 0) {
         hovered = index;
-        options.onPick(tiles[index].photo);
+        options.onPick(index);
       }
     }
   };
@@ -448,10 +471,26 @@ export function createPhotoWall(
     return { w: Math.max(box.w, 80) * unit, h: Math.max(box.h, 80) * unit };
   };
 
+  // Loads a photo as it comes near, fades it in, and lets it go once it is far behind.
+  const updateMedia = (index: number, distance: number, margin: number, dt: number) => {
+    const { wall: small, full } = media[index];
+    if (index === opened || (distance < visibleAngle + margin && Math.abs(speed) < LOAD_SPEED))
+      load(small, photoSrc(photos[index]));
+    else if (distance > visibleAngle + RELEASE_MARGIN && tiles[index].open === 0) {
+      release(small);
+      release(full);
+    }
+    if (small.state === "ready") small.shown.value = damp(small.shown.value, 1, 4, dt);
+    if (full.state === "ready") full.shown.value = damp(full.shown.value, 1, 6, dt);
+  };
+
   // Advances one tile's lift, dimming, entrance and open morph.
   const updateTile = (tile: TileView, index: number, dt: number, box: { w: number; h: number }) => {
     const isOpen = index === opened;
-    const away = wrapAngle(tile.angle + rotation);
+    const away = wrapAngle(tile.angle + rotation, loop);
+    // During the entrance, load what will be in view at the end, not what swings past.
+    if (intro < 1) updateMedia(index, Math.abs(wrapAngle(tile.angle + targetRotation, loop)), 0, dt);
+    else updateMedia(index, Math.abs(away), LOAD_MARGIN, dt);
     tile.open = clamp(tile.open + (isOpen ? dt : -dt) / OPEN_SECONDS, 0, 1);
     tile.lift = damp(tile.lift, index === hovered ? 0.45 : 0, 9, dt);
     const dimTo = isOpen ? 1 : opened >= 0 ? 0.02 : hovered >= 0 && index !== hovered ? 0.4 : 1;
@@ -509,7 +548,7 @@ export function createPhotoWall(
     const before = rotation;
     const follow = drag.active && drag.far ? 22 : intro < 1 ? 2.2 : 5;
     if (intro > 0) rotation = damp(rotation, targetRotation, follow, dt);
-    const speed = dt > 0 ? (rotation - before) / dt : 0;
+    speed = dt > 0 ? (rotation - before) / dt : 0;
     velocity = damp(velocity, clamp(speed / 2.6, -1, 1), 9, dt);
     shared.uVelocity.value = velocity;
     // The wall can turn under a still mouse, so refresh what it points at.
@@ -525,14 +564,15 @@ export function createPhotoWall(
     camera.lookAt(look.x * 0.75, CAMERA.lookY - look.y * 0.35, -RADIUS);
     camera.rotateZ(-velocity * 0.02 + Math.sin(time * 0.47) * 0.0025);
 
-    media.forEach((item) => {
-      if (item.loaded) item.uReady.value = damp(item.uReady.value, 1, 4, dt);
-      if (item.fullState === "ready") item.uFull.value = damp(item.uFull.value, 1, 6, dt);
-      else item.uFull.value = 0;
-    });
+    uploadNext();
     const box = updateOpenTarget();
     tiles.forEach((tile, i) => updateTile(tile, i, dt, box));
     wall.material.uniforms.uRotation.value = rotation;
+    // The lights come on as the photos land, and dim while one is open.
+    lights.uniforms.uRotation.value = rotation;
+    lights.uniforms.uTime.value = time;
+    lights.uniforms.uIntro.value = intro;
+    lights.uniforms.uDim.value = damp(lights.uniforms.uDim.value, opened >= 0 ? 0.12 : 1, 5, dt);
     floorUniforms.uRotation.value = rotation;
     floorUniforms.uTime.value = time;
     film.material.uniforms.uTime.value = time;
@@ -548,9 +588,8 @@ export function createPhotoWall(
       if (photo === null) return setHovered(-1);
       // Ignore a resting mouse until it moves again, so it cannot steal the highlight.
       mouse = null;
-      const index = nearestTile(tiles, photo, rotation);
-      faceTile(index);
-      setHovered(index);
+      faceTile(photo);
+      setHovered(photo);
       noteMove();
     },
     turn(direction) {
@@ -570,16 +609,18 @@ export function createPhotoWall(
       canvas.removeEventListener("pointerleave", onPointerLeave);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("webglcontextlost", onLost);
+      uploads.forEach(({ bitmap }) => bitmap.close());
       media.forEach((item) => {
-        item.uBlur.value.dispose();
-        item.uMap.value.dispose();
-        item.uMapFull.value.dispose();
+        item.blur.value.dispose();
+        release(item.wall);
+        release(item.full);
       });
       tiles.forEach(({ mesh, glow }) => {
         mesh.material.dispose();
         glow.material.dispose();
       });
       [photoGeometry, glowGeometry, wall.geometry, floor.geometry, film.geometry].forEach((g) => g.dispose());
+      lights.dispose();
       wall.material.dispose();
       film.material.dispose();
       floor.dispose();

@@ -102,6 +102,63 @@ export const glowFragment = /* glsl */ `
   }
 `;
 
+// Places a fairy light on the wall as a camera-facing square, swinging a little as the wall turns.
+export const bulbVertex = /* glsl */ `
+  uniform float uRadius, uRotation, uVelocity, uSpread;
+  attribute vec3 bulb;
+  varying vec2 vPos;
+  varying float vSeed, vAngle;
+
+  void main() {
+    vPos = position.xy * 2.0;
+    vSeed = bulb.z;
+    vAngle = bulb.x;
+    float angle = bulb.x + uRotation - uVelocity * 0.02 * (0.5 + bulb.z);
+    float r = uRadius + 0.1;
+    vec4 view = viewMatrix * vec4(sin(angle) * r, bulb.y - 0.05, -cos(angle) * r, 1.0);
+    view.xy += position.xy * uSpread;
+    gl_Position = projectionMatrix * view;
+  }
+`;
+
+// A warm filament with a soft halo that spills onto the plaster; each bulb twinkles in its own time.
+export const bulbFragment = /* glsl */ `
+  uniform float uTime, uDim, uIntro;
+  varying vec2 vPos;
+  varying float vSeed, vAngle;
+
+  void main() {
+    float d = length(vPos);
+    float core = smoothstep(0.11, 0.045, d);
+    float halo = pow(max(1.0 - d, 0.0), 3.0);
+    float twinkle = 0.72 + 0.28 * sin(uTime * (0.7 + vSeed * 1.6) + vSeed * 40.0);
+    twinkle *= mix(1.0, 0.45, smoothstep(0.93, 1.0, sin(uTime * 0.9 + vSeed * 90.0)));
+    float on = smoothstep(0.0, 0.12, uIntro * 1.12 - vSeed * 0.7 - 0.3);
+    vec3 light = vec3(1.0, 0.78, 0.46) * core * 1.1 + vec3(1.0, 0.42, 0.11) * halo * 0.16;
+    gl_FragColor = vec4(light * twinkle * on * uDim, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
+// Runs the wire along the same curve as the bulbs.
+export const wireVertex = /* glsl */ `
+  uniform float uRadius, uRotation, uVelocity;
+  void main() {
+    float angle = position.x + uRotation - uVelocity * 0.02;
+    float r = uRadius + 0.1;
+    gl_Position = projectionMatrix * viewMatrix * vec4(sin(angle) * r, position.y, -cos(angle) * r, 1.0);
+  }
+`;
+
+// Dark copper wire, just visible against the wall.
+export const wireFragment = /* glsl */ `
+  uniform float uDim, uIntro;
+  void main() {
+    gl_FragColor = vec4(vec3(0.05, 0.026, 0.012) * uDim * uIntro, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
 // Passes wall position through for the plaster texture.
 export const wallVertex = /* glsl */ `
   varying vec3 vWorld;

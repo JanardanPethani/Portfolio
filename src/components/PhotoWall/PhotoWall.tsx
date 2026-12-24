@@ -2,7 +2,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowRight, Box, LayoutGrid, X } from "lucide-react";
-import { photoRows, photos } from "@/lib/photos-data";
+import { photos, photoTitle } from "@/lib/photos-data";
 import { cn } from "@/lib/utils";
 import PhotoGrid from "./PhotoGrid";
 import type { PhotoWallScene } from "./scene";
@@ -45,6 +45,8 @@ export default function PhotoWall() {
   const [active, setActive] = useState<number | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
   const [explored, setExplored] = useState(false);
+  // The photo that Tab stops at; the arrow keys move it, so the list takes a single tab stop.
+  const [tabStop, setTabStop] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<PhotoWallScene | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -77,7 +79,6 @@ export default function PhotoWall() {
         if (cancelled || !canvasRef.current) return;
         sceneRef.current = createPhotoWall(canvasRef.current, {
           photos,
-          rows: photoRows,
           onHover: setHovered,
           onPick: open,
           onSwipe: step,
@@ -128,6 +129,22 @@ export default function PhotoWall() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [view, active, step]);
 
+  // Moves keyboard focus between photos.
+  const onListKeyDown = (event: React.KeyboardEvent<HTMLUListElement>) => {
+    const last = photos.length - 1;
+    const next = {
+      ArrowRight: tabStop === last ? 0 : tabStop + 1,
+      ArrowLeft: tabStop === 0 ? last : tabStop - 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (next === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+    // Focusing the photo turns the wall, so the page-wide arrow keys must not turn it as well.
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.querySelectorAll("button")[next].focus();
+  };
+
   // Switches view and closes anything open.
   const switchView = () => {
     setActive(null);
@@ -162,12 +179,19 @@ export default function PhotoWall() {
 
       {/* Keyboard and screen reader access to every photo on the wall */}
       {view === "wall" && (
-        <ul className="sr-only" aria-label="Photos" inert={active !== null}>
+        <ul
+          className="sr-only"
+          aria-label="Photos, use the arrow keys to move between them"
+          inert={active !== null}
+          onKeyDown={onListKeyDown}
+        >
           {photos.map((photo, i) => (
             <li key={photo.id}>
               <button
                 type="button"
+                tabIndex={i === tabStop ? 0 : -1}
                 onFocus={(e) => {
+                  setTabStop(i);
                   if (e.currentTarget.matches(":focus-visible")) sceneRef.current?.focus(i);
                 }}
                 onBlur={() => sceneRef.current?.focus(null)}
@@ -210,7 +234,7 @@ export default function PhotoWall() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-10 mx-auto hidden w-fit rounded-full bg-black/60 px-4 py-1.5 text-sm md:block"
         >
-          {label.place ?? "Untitled"}
+          {photoTitle(label)}
         </p>
       )}
 
@@ -220,17 +244,17 @@ export default function PhotoWall() {
           ref={dialogRef}
           tabIndex={-1}
           role="dialog"
-          aria-label={shown.place ?? "Photo"}
+          aria-label={photoTitle(shown)}
           className="absolute inset-x-5 bottom-5 outline-none beside:bottom-auto beside:left-auto beside:right-[5vw] beside:top-1/2 beside:w-[26vw] beside:-translate-y-1/2"
         >
           <div key={shown.id} className="animate-fade-in-right">
             <h2 className="text-2xl font-semibold leading-tight tracking-tight lg:text-4xl">
-              {shown.place ?? "Untitled"}
+              {photoTitle(shown)}
             </h2>
             <p className="mt-2 text-sm text-stone-300 lg:mt-4">{shown.alt}</p>
             <p className="mt-1 text-sm text-stone-400">
-              Posted {shown.posted}
-              {" · "}
+              {/* Without a place, the date is already the heading */}
+              {shown.place && `Posted ${shown.posted} · `}
               <a
                 href={shown.link}
                 target="_blank"
