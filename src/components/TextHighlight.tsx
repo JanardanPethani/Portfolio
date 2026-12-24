@@ -1,4 +1,6 @@
+// Brush stroke drawn behind its children, sized to them.
 "use client";
+import "@/lib/rive-runtime";
 import {
   Alignment,
   Fit,
@@ -16,11 +18,11 @@ export default function TextHighlight({
 }) {
   const { resolvedTheme } = useTheme();
   const { rive, RiveComponent } = useRive({
-    src: "highlight_animation.riv",
+    src: "/highlight_animation.riv",
     stateMachines: "RootMachine",
     autoplay: false,
     layout: new Layout({
-      fit: Fit.FitWidth,
+      fit: Fit.Fill,
       alignment: Alignment.Center,
     }),
   });
@@ -58,14 +60,16 @@ export default function TextHighlight({
   }, [resolvedTheme, rive]);
 
   return (
-    <span className="relative inline-block">
+    <span className="relative inline-block w-min">
       {children}
 
-      <div className="absolute top-0 left-0 -z-10 overflow-visible w-full h-full scale-[0.4] sm:scale-[0.5] md:scale-[0.9] translate-x-[-20%] md:translate-x-[-20%] lg:translate-x-[-10%]">
-        <div className="relative w-[528px] h-[142px]">
-          <RiveComponent className="w-full h-full opacity-15" />
-        </div>
-      </div>
+      {/* The stroke, slightly larger than the text */}
+      <span
+        className="absolute left-1/2 top-1/2 -z-10 block h-[104%] w-[124%] -translate-x-1/2 -translate-y-1/2"
+        aria-hidden="true"
+      >
+        <RiveComponent className="w-full h-full opacity-15" />
+      </span>
     </span>
   );
 }

@@ -94,17 +94,17 @@
     @apply bg-background text-foreground overflow-x-hidden;
   }
 
-  /* Mobile font size adjustments */
+  /* Mobile font size adjustments. Add "fluid" to text that sets its own size. */
   @media (max-width: 768px) {
-    h1 {
+    h1:not(.fluid) {
       font-size: 1.5rem !important;
       line-height: 2rem !important;
     }
-    h2 {
+    h2:not(.fluid) {
       font-size: 1.25rem !important;
       line-height: 1.75rem !important;
     }
-    h3 {
+    h3:not(.fluid) {
       font-size: 1.125rem !important;
       line-height: 1.75rem !important;
     }
@@ -112,7 +112,7 @@
       font-size: 1rem !important;
       line-height: 1.5rem !important;
     }
-    p {
+    p:not(.fluid) {
       font-size: 0.875rem !important;
       line-height: 1.25rem !important;
     }

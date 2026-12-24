@@ -9,15 +9,19 @@ interface LinkTransitionProps {
   className?: string;
 }
 
-const LinkTransition: React.FC<LinkTransitionProps & LinkProps> = ({
+const LinkTransition: React.FC<
+  LinkTransitionProps &
+    LinkProps &
+    Pick<React.AriaAttributes, "aria-current">
+> = ({
   href,
   children,
   ...rest
 }) => {
   const router = useRouter();
   const handleClick = (e: MouseEvent<HTMLAnchorElement>) => {
-    if (!document.startViewTransition) {
-      // browser does not support view transition. Continue the default behavior.
+    if (!document.startViewTransition || e.metaKey || e.ctrlKey || e.shiftKey) {
+      // No view transitions, or the visitor wants a new tab: keep the default behavior.
       return;
     } else {
       // browser supports view transition. Animate the transition.

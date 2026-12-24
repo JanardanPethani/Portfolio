@@ -1,13 +1,16 @@
+// Home page hero: animated portrait, name, one-line pitch and links.
 "use client";
 import { motion } from "framer-motion";
 import InteractiveFace from "@/components/InteractiveFace";
-import { GitBranch, HeartHandshake } from "lucide-react";
-import { useTheme } from "next-themes";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import styles from "./LandingHero.module.css";
 import CursorFollow from "./CursorFollow";
 import TextHighlight from "./TextHighlight";
+import LinkTransition from "./LinkTransition";
+import { Button } from "@/components/ui/button";
 
+// Entrance animations for the portrait, the text column and the name.
 const leftVariants = {
   hidden: { opacity: 0, x: -60 },
   visible: {
@@ -34,12 +37,26 @@ const textVariants = {
   },
 };
 
+// Profile links, written out because brand icons are no longer in the icon set.
+const SOCIALS = [
+  {
+    label: "GitHub",
+    href: "https://github.com/JanardanPethani",
+    testId: "github-link",
+  },
+  {
+    label: "LinkedIn",
+    href: "https://www.linkedin.com/in/janardan-pethani/",
+    testId: "linkedin-link",
+  },
+];
+
 function LandingHero() {
-  const { resolvedTheme } = useTheme();
-  const [mounted] = useState(true);
+  // Plays the shine across the name once on load.
   const [shineOnce, setShineOnce] = useState(true);
   const shineRef = useRef<HTMLSpanElement>(null);
 
+  // Drops the shine class when it ends so hovering can replay it.
   useEffect(() => {
     if (!shineOnce || !shineRef.current) return;
     const node = shineRef.current as HTMLSpanElement;
@@ -48,13 +65,11 @@ function LandingHero() {
     return () => node.removeEventListener("animationend", handleAnimationEnd);
   }, [shineOnce]);
 
-  // Handler to scroll/navigate to experience on main click (excluding the floating rectangle)
+  // Mouse clicks on empty space go to experience, as the pill promises. Touch has no pill, so it ignores them.
   const handleMainClick = (e: React.MouseEvent<HTMLElement>) => {
     const target = e.target as HTMLElement;
-    // Prevent if clicking the floating rectangle
-    if (target.closest(".cursor-follow-rect")) return;
-    // Prevent if clicking a link, button, or element with role="button" or role="link"
     if (target.closest('a,button,[role="button"],[role="link"]')) return;
+    if (window.matchMedia("(hover: none)").matches) return;
     const el = document.getElementById("experience");
     if (el) {
       el.scrollIntoView({ behavior: "smooth" });
@@ -63,91 +78,93 @@ function LandingHero() {
     }
   };
 
-  // Only render after mounted to avoid hydration mismatch
-  if (!mounted) return null;
-
   return (
     <>
       <CursorFollow />
-      <main
-        className="flex flex-col md:flex-row items-center justify-center px-4 md:px-0 overflow-x-hidden py-8"
-        style={{ minHeight: "calc(100vh - 50px)" }}
+      <section
+        className="flex min-h-[calc(100svh-50px)] flex-col items-center justify-center gap-6 overflow-x-clip px-4 py-4 beside:flex-row beside:gap-8 lg:gap-16"
         onClick={handleMainClick}
+        data-cursor-zone
         data-testid="landing-hero-main"
       >
-        {/* Left Side: Interactive SVG */}
+        {/* Portrait */}
         <motion.div
-          className="flex-1 flex justify-center items-center min-h-[40vh] w-full md:h-[70vh] md:w-auto md:mb-0"
+          className="flex w-full items-center justify-center beside:w-auto beside:min-w-0 beside:flex-1"
           initial="hidden"
           animate="visible"
           variants={leftVariants}
           data-testid="landing-hero-left"
         >
-          <InteractiveFace className="h-[38vh] md:h-[80vh] w-auto max-w-[95vw] md:max-w-[90%] drop-shadow-xl" />
+          <InteractiveFace className="h-[clamp(9rem,100svh-26rem,38svh)] max-w-full drop-shadow-xl beside:h-[min(74svh,46rem)]" />
         </motion.div>
-        {/* Right Side: Text and Socials */}
+        {/* Text and links */}
         <motion.div
-          className="flex-1 flex flex-col justify-center items-start md:pl-12 md:pr-6 w-full md:w-auto"
+          className="flex w-full flex-col items-center text-center beside:w-auto beside:min-w-0 beside:flex-[1.3] lg:flex-1 beside:items-start beside:text-left"
           initial="hidden"
           animate="visible"
           variants={rightVariants}
           data-testid="landing-hero-right"
         >
           <motion.h1
-            className="text-4xl sm:text-5xl md:text-7xl font-bold leading-tight mb-4 w-full wrap-break-word text-center md:text-left"
+            className="font-extrabold"
             initial="hidden"
             animate="visible"
             variants={textVariants}
             data-testid="landing-hero-title"
           >
             <TextHighlight>
+              {/* Sized here because a global rule shrinks every h1 on small screens. */}
               <span
                 ref={shineRef}
                 className={`${styles.heroUnderline} ${
                   shineOnce ? styles.shineOnce : ""
-                } relative inline-block cursor-pointer transition-colors duration-300`}
-                style={{
-                  WebkitTextStroke:
-                    resolvedTheme === "dark" ? "1px #fff" : "1px #222",
-                  wordBreak: "break-word",
-                }}
+                } text-[length:min(15vw,11svh,6.5rem)] leading-none tracking-tight beside:text-[length:min(7.2vw,16svh,8.5rem)]`}
                 data-testid="landing-hero-name"
               >
                 Janardan Pethani
               </span>
-              <br />
-              <span
-                className="text-primary text-2xl font-medium mt-3 block text-shadow-[1px 1px 2px pink]"
-                data-testid="landing-hero-role"
-              >
-                Full Stack Developer.
-              </span>
             </TextHighlight>
           </motion.h1>
-          <div className="flex gap-4 mt-6" data-testid="landing-hero-socials">
-            <a
-              href="https://github.com/JanardanPethani"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-muted-foreground hover:text-foreground transition-colors"
-              aria-label="GitHub"
-              data-testid="github-link"
+          <p className="mt-3">
+            <span
+              className="text-[length:clamp(1.125rem,1.6vw,1.75rem)] font-medium leading-snug"
+              data-testid="landing-hero-role"
             >
-              <GitBranch className="w-7 md:w-8 h-7 md:h-8" />
-            </a>
-            <a
-              href="https://www.linkedin.com/in/janardan-pethani/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-muted-foreground hover:text-foreground transition-colors"
-              aria-label="LinkedIn"
-              data-testid="linkedin-link"
-            >
-              <HeartHandshake className="w-7 md:w-8 h-7 md:h-8" />
-            </a>
+              Full Stack Developer.
+            </span>
+          </p>
+          <p className="mt-2 max-w-md text-pretty text-muted-foreground">
+            I build scalable, efficient web applications, and I&apos;m
+            passionate about web and 2D/3D animation.
+          </p>
+          <div
+            className="mt-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 beside:justify-start"
+            data-testid="landing-hero-socials"
+          >
+            <Button asChild className="h-11 gap-2 px-4">
+              <LinkTransition href="/experience">
+                My experience
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </LinkTransition>
+            </Button>
+            <div className="flex gap-x-4">
+              {SOCIALS.map((social) => (
+                <a
+                  key={social.label}
+                  href={social.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-11 items-center gap-1 rounded-sm text-sm font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  data-testid={social.testId}
+                >
+                  {social.label}
+                  <ArrowUpRight className="size-4" aria-hidden="true" />
+                </a>
+              ))}
+            </div>
           </div>
         </motion.div>
-      </main>
+      </section>
     </>
   );
 }

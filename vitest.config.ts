@@ -10,6 +10,7 @@ export default defineConfig({
       reporter: ["text", "json-summary", "html"],
     },
     environment: "jsdom",
+    setupFiles: ["./src/__tests__/helpers/setup.ts"],
   },
   resolve: {
     alias: {
